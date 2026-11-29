@@ -1,0 +1,55 @@
+export type KafelaId = 'faris' | 'babel' | 'sheba' | 'arabia';
+
+export interface Kafela {
+  id: KafelaId;
+  nameAr: string;
+  nameEn: string;
+  color: string;
+  gradient: string;
+  accentColor: string;
+  textColor: string;
+  borderColor: string;
+  glowColor: string;
+  icon: string;
+  description: string;
+  points: number;
+  leaders: string[];
+}
+
+export interface ShopItem {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  description: string;
+  pointsCost: number;
+  imageUrl?: string;
+  placeholderEmoji: string;
+  category: string;
+  available: boolean;
+}
+
+export interface Purchase {
+  id: string;
+  kafelaId: KafelaId;
+  itemId: string;
+  itemName: string;
+  pointsCost: number;
+  timestamp: number;
+  purchasedBy?: string;
+}
+
+export interface PointsEvent {
+  id: string;
+  kafelaId: KafelaId;
+  points: number;
+  reason: string;
+  timestamp: number;
+  adminNote?: string;
+}
+
+export interface AppSettings {
+  adminPassword: string;
+  eventName: string;
+  eventDate: string;
+  shopEnabled: boolean;
+}

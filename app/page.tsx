@@ -1,69 +1,136 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { useRouter } from 'next/navigation';
+import { Kafela } from '@/lib/types';
+import { KAFELAS, KAFELA_IDS } from '@/lib/constants';
+import { subscribeKafelas, initializeData } from '@/lib/firestore';
+import { KafelaCard, Snowflake, Leaderboard } from '@/components/KafelaCard';
+
+const SNOW_COUNT = 20;
+
+export default function HomePage() {
+  const router = useRouter();
+  const [kafelas, setKafelas] = useState<Record<string, Kafela>>(
+    Object.fromEntries(KAFELA_IDS.map((id) => [id, { ...KAFELAS[id] }]))
+  );
+  const [initialized, setInitialized] = useState(false);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
+
+  useEffect(() => {
+    initializeData()
+      .then(() => setInitialized(true))
+      .catch(console.error);
+
+    const unsub = subscribeKafelas((data) => {
+      setKafelas((prev) => ({ ...prev, ...data }));
+    });
+    return unsub;
+  }, []);
+
+  const sortedKafelas = KAFELA_IDS
+    .map((id) => kafelas[id])
+    .sort((a, b) => b.points - a.points);
+
+  const ranks: Record<string, number> = {};
+  sortedKafelas.forEach((k, i) => { ranks[k.id] = i + 1; });
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <div className="min-h-screen bg-[#050510] relative overflow-hidden" dir="rtl">
+      {/* Snowflakes */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
+        {Array.from({ length: SNOW_COUNT }, (_, i) => (
+          <Snowflake key={i} id={i} />
+        ))}
+      </div>
+
+      {/* Background gradient blobs */}
+      <div className="fixed inset-0 pointer-events-none z-0">
+        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-red-900/10 rounded-full blur-3xl" />
+        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-green-900/10 rounded-full blur-3xl" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-yellow-900/5 rounded-full blur-3xl" />
+      </div>
+
+      <div className="relative z-10 max-w-2xl mx-auto px-4 pb-16 pt-8">
+        {/* Header */}
+        <motion.div
+          initial={{ opacity: 0, y: -30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6 }}
+          className="text-center mb-8"
+        >
+          <div className="flex justify-center gap-3 text-4xl mb-4">
+            <span className="animate-bounce" style={{ animationDelay: '0s' }}>🎄</span>
+            <span className="animate-bounce" style={{ animationDelay: '0.2s' }}>⭐</span>
+            <span className="animate-bounce" style={{ animationDelay: '0.4s' }}>🎄</span>
+          </div>
+
+          <h1 className="text-4xl font-bold text-white mb-2 drop-shadow-lg">
+            احتفال{' '}
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-red-400 via-yellow-400 to-green-400">
+              عيد الميلاد
+            </span>
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+          <p className="text-gray-400 text-sm mb-1">نظام نقاط القوافل</p>
+          <p className="text-gray-500 text-xs">ميلاد مجيد وكل عام وأنتم بخير 🙏</p>
+        </motion.div>
+
+        {/* Stars/decorations row */}
+        <div className="flex justify-center gap-6 mb-8 text-2xl opacity-40">
+          <span>✨</span>
+          <span>🕊️</span>
+          <span>✝️</span>
+          <span>🕊️</span>
+          <span>✨</span>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+
+        {/* Kafela cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+          {sortedKafelas.map((kafela, i) => (
+            <KafelaCard
+              key={kafela.id}
+              kafela={kafela}
+              rank={ranks[kafela.id] || i + 1}
+              onClick={() => router.push(`/kafela/${kafela.id}`)}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+          ))}
         </div>
-      </main>
+
+        {/* Leaderboard toggle */}
+        <motion.button
+          onClick={() => setShowLeaderboard((v) => !v)}
+          className="w-full py-3 rounded-2xl border border-yellow-700/50 text-yellow-400 font-bold text-sm bg-yellow-900/10 hover:bg-yellow-900/20 transition-colors mb-4"
+          whileTap={{ scale: 0.98 }}
+        >
+          {showLeaderboard ? '▲ إخفاء الترتيب' : '🏆 عرض الترتيب الكامل'}
+        </motion.button>
+
+        <AnimatePresence>
+          {showLeaderboard && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden mb-8"
+            >
+              <div className="p-6 rounded-2xl border border-yellow-700/30 bg-yellow-900/10">
+                <Leaderboard kafelas={sortedKafelas} />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Admin link */}
+        <div className="text-center">
+          <button
+            onClick={() => router.push('/admin')}
+            className="text-xs text-gray-600 hover:text-gray-400 transition-colors underline underline-offset-2"
+          >
+            🔐 دخول المشرف
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
