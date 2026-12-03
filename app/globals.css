@@ -1,43 +1,20 @@
 @import "tailwindcss";
 
 @theme {
-  --color-faris-primary: #8B1A1A;
-  --color-faris-accent: #C0A030;
-  --color-babel-primary: #2D1B69;
-  --color-babel-accent: #9B59B6;
-  --color-sheba-primary: #1A5C38;
-  --color-sheba-accent: #27AE60;
-  --color-arabia-primary: #8B4513;
-  --color-arabia-accent: #E67E22;
+  --color-snow-bg: #F2F6FA;
+  --color-snow-ice: #E3ECF5;
+  --color-christmas-red: #9E1B1B;
+  --color-christmas-red-dark: #7F1D1D;
+  --color-christmas-pine: #14532D;
+  --color-christmas-gold: #B45309;
 
   --font-arabic: "Noto Sans Arabic", "Segoe UI", system-ui, sans-serif;
   --font-cinzel: "Cinzel", serif;
-
-  --animate-shimmer: shimmer 3s linear infinite;
-  --animate-pulse-glow: pulseGlow 2s ease-in-out infinite;
-  --animate-snowfall: snowfall 8s linear infinite;
-}
-
-@keyframes shimmer {
-  0% { background-position: -200% center; }
-  100% { background-position: 200% center; }
-}
-
-@keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 10px currentColor; }
-  50% { box-shadow: 0 0 30px currentColor, 0 0 60px currentColor; }
-}
-
-@keyframes snowfall {
-  0% { transform: translateY(-10px) rotate(0deg); opacity: 0; }
-  10% { opacity: 1; }
-  90% { opacity: 0.5; }
-  100% { transform: translateY(100vh) rotate(360deg); opacity: 0; }
 }
 
 :root {
-  --background: #050510;
-  --foreground: #ffffff;
+  --background: #F2F6FA;
+  --foreground: #0F172A;
 }
 
 * {
@@ -49,50 +26,29 @@ html {
 }
 
 body {
-  background-color: #050510;
-  color: #ffffff;
+  background-color: #F2F6FA;
+  background-image:
+    radial-gradient(at 0% 0%, #E1ECF7 0px, transparent 50%),
+    radial-gradient(at 100% 0%, #FCE8E8 0px, transparent 45%);
+  color: #0F172A;
   font-family: var(--font-arabic), 'Segoe UI', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Scrollbar */
 ::-webkit-scrollbar {
-  width: 4px;
+  width: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0a0a1a;
+  background: #E2E8F0;
 }
 ::-webkit-scrollbar-thumb {
-  background: #334155;
-  border-radius: 2px;
+  background: #9E1B1B;
 }
 
-.shimmer {
-  background: linear-gradient(
-    90deg,
-    #bf953f,
-    #fcf6ba,
-    #b38728,
-    #fbf5b7,
-    #aa771c
-  );
-  background-size: 200% auto;
-  animation: shimmer 3s linear infinite;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+.font-arabic {
+  font-family: var(--font-arabic), 'Segoe UI', system-ui, sans-serif;
 }
 
-.pulse-glow {
-  animation: pulseGlow 2s ease-in-out infinite;
-}
-
-.glass {
-  background: rgba(255, 255, 255, 0.05);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.glow-text {
-  text-shadow: 0 0 20px currentColor;
+.font-cinzel {
+  font-family: var(--font-cinzel), serif;
 }

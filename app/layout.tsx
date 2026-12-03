@@ -15,12 +15,12 @@ const cinzel = Cinzel({
 });
 
 export const metadata: Metadata = {
-  title: "🎄 نظام نقاط القوافل - عيد الميلاد",
+  title: "نظام نقاط القوافل - احتفال عيد الميلاد",
   description: "نظام نقاط احتفال عيد الميلاد - قافلة فارس، بابل، شبا، العربية",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#050510",
+  themeColor: "#9E1B1B",
 };
 
 export default function RootLayout({

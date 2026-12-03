@@ -28,7 +28,7 @@ export function Shop({ items, kafela, purchases }: ShopProps) {
     try {
       const success = await buyItem(kafela.id, item);
       if (success) {
-        setMessage({ text: `تم شراء ${item.nameAr} بنجاح! 🎉`, type: 'success' });
+        setMessage({ text: `تم شراء ${item.nameAr} بنجاح!`, type: 'success' });
       } else {
         setMessage({ text: 'حدث خطأ، حاول مجدداً', type: 'error' });
       }
@@ -41,12 +41,12 @@ export function Shop({ items, kafela, purchases }: ShopProps) {
   };
 
   const categoryLabels: Record<string, string> = {
-    food: '🍽️ طعام وشراب',
-    gift: '🎁 هدايا',
-    honor: '🏆 شرف ولقب',
-    activity: '🎮 نشاطات',
-    memory: '📸 ذكريات',
-    power: '⭐ قوى خاصة',
+    food: 'طعام وشراب',
+    gift: 'هدايا',
+    honor: 'شرف وألقاب',
+    activity: 'نشاطات',
+    memory: 'ذكريات',
+    power: 'قوى خاصة',
   };
 
   const categories = Array.from(new Set(items.map((i) => i.category)));
@@ -57,11 +57,13 @@ export function Shop({ items, kafela, purchases }: ShopProps) {
       <AnimatePresence>
         {message && (
           <motion.div
-            initial={{ opacity: 0, y: -20 }}
+            initial={{ opacity: 0, y: -16 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-xl text-white font-bold shadow-lg ${
-              message.type === 'success' ? 'bg-green-600' : 'bg-red-600'
+            exit={{ opacity: 0, y: -16 }}
+            className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 px-6 py-3 text-white font-bold shadow-lg border ${
+              message.type === 'success'
+                ? 'bg-emerald-700 border-emerald-900'
+                : 'bg-red-700 border-red-900'
             }`}
           >
             {message.text}
@@ -69,48 +71,46 @@ export function Shop({ items, kafela, purchases }: ShopProps) {
         )}
       </AnimatePresence>
 
-      {/* Points display */}
+      {/* Points summary bar */}
       <div
-        className="mb-6 p-4 rounded-xl text-center border"
-        style={{
-          borderColor: kafela.borderColor,
-          background: `linear-gradient(135deg, ${kafela.color}33, ${kafela.color}66)`,
-          boxShadow: `0 0 15px ${kafela.glowColor}`,
-        }}
+        className="mb-5 p-4 bg-white border border-slate-200 border-r-4 flex items-center justify-between"
+        style={{ borderRightColor: kafela.color }}
       >
-        <p className="text-sm opacity-70 mb-1" style={{ color: kafela.textColor }}>
-          نقاطك الحالية
-        </p>
-        <p className="text-4xl font-bold" style={{ color: kafela.accentColor }}>
-          {kafela.points.toLocaleString()}
-        </p>
-        <p className="text-sm opacity-70" style={{ color: kafela.textColor }}>
-          نقطة
-        </p>
+        <div>
+          <p className="text-xs text-slate-500">الرصيد المتاح للشراء</p>
+          <p className="text-lg font-bold text-slate-800">{kafela.nameAr}</p>
+        </div>
+        <div className="text-left">
+          <span className="text-3xl font-black" style={{ color: kafela.color }}>
+            {kafela.points.toLocaleString()}
+          </span>
+          <span className="text-xs text-slate-500 mr-1">نقطة</span>
+        </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 mb-6">
+      <div className="grid grid-cols-2 border border-slate-300 bg-white mb-6">
         {(['shop', 'purchases'] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`flex-1 py-2 rounded-xl font-bold text-sm transition-all ${
-              activeTab === tab ? 'text-black' : 'opacity-50'
+            className={`py-2.5 text-sm font-bold transition-colors cursor-pointer ${
+              activeTab === tab
+                ? 'text-white'
+                : 'text-slate-600 hover:bg-slate-50'
             }`}
-            style={activeTab === tab ? { backgroundColor: kafela.accentColor } : { backgroundColor: `${kafela.color}44`, color: kafela.textColor }}
+            style={activeTab === tab ? { backgroundColor: kafela.color } : undefined}
           >
-            {tab === 'shop' ? '🏪 المتجر' : `🛍️ مشترياتي (${myPurchases.length})`}
+            {tab === 'shop' ? 'المتجر' : `المشتريات (${myPurchases.length})`}
           </button>
         ))}
       </div>
 
       {activeTab === 'shop' ? (
-        /* Shop items */
         <div className="space-y-6">
           {categories.map((cat) => (
             <div key={cat}>
-              <h3 className="text-sm font-bold mb-3 opacity-70" style={{ color: kafela.textColor }}>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 pb-1 border-b border-slate-200">
                 {categoryLabels[cat] || cat}
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -119,52 +119,38 @@ export function Shop({ items, kafela, purchases }: ShopProps) {
                   .map((item) => {
                     const canAfford = kafela.points >= item.pointsCost;
                     return (
-                      <motion.div
+                      <div
                         key={item.id}
-                        className="relative rounded-xl p-4 border overflow-hidden"
-                        style={{
-                          borderColor: `${kafela.borderColor}66`,
-                          background: `linear-gradient(135deg, ${kafela.color}22, ${kafela.color}44)`,
-                          opacity: canAfford ? 1 : 0.6,
-                        }}
-                        whileHover={canAfford ? { scale: 1.02 } : {}}
+                        className={`bg-white border border-slate-200 p-4 flex flex-col justify-between ${
+                          canAfford ? '' : 'opacity-65'
+                        }`}
                       >
-                        {/* Item image placeholder */}
-                        <div
-                          className="w-full h-28 rounded-lg mb-3 flex items-center justify-center text-5xl"
-                          style={{ background: `${kafela.color}44` }}
-                        >
-                          {item.placeholderEmoji}
+                        <div>
+                          <div className="w-full h-24 bg-[#F2F6FA] border border-slate-200 mb-3 flex items-center justify-center text-4xl">
+                            {item.placeholderEmoji}
+                          </div>
+                          <h4 className="font-bold text-sm text-slate-900 mb-1">
+                            {item.nameAr}
+                          </h4>
+                          <p className="text-xs text-slate-500 mb-4">
+                            {item.description}
+                          </p>
                         </div>
 
-                        <h4 className="font-bold text-sm mb-1" style={{ color: kafela.textColor }}>
-                          {item.nameAr}
-                        </h4>
-                        <p className="text-xs opacity-60 mb-3" style={{ color: kafela.textColor }}>
-                          {item.description}
-                        </p>
-
-                        <div className="flex items-center justify-between">
-                          <span
-                            className="font-bold text-lg"
-                            style={{ color: kafela.accentColor }}
-                          >
+                        <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                          <span className="font-black text-base" style={{ color: kafela.color }}>
                             {item.pointsCost} نقطة
                           </span>
-                          <motion.button
+                          <button
                             onClick={() => handleBuy(item)}
                             disabled={!canAfford || buying === item.id}
-                            className="px-3 py-1.5 rounded-lg text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed"
-                            style={{
-                              backgroundColor: canAfford ? kafela.accentColor : `${kafela.color}44`,
-                              color: canAfford ? '#000' : kafela.textColor,
-                            }}
-                            whileTap={canAfford ? { scale: 0.95 } : {}}
+                            className="px-4 py-1.5 text-xs font-bold text-white cursor-pointer disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed transition-colors"
+                            style={canAfford ? { backgroundColor: kafela.color } : undefined}
                           >
                             {buying === item.id ? '...' : canAfford ? 'شراء' : 'غير كافٍ'}
-                          </motion.button>
+                          </button>
                         </div>
-                      </motion.div>
+                      </div>
                     );
                   })}
               </div>
@@ -172,37 +158,28 @@ export function Shop({ items, kafela, purchases }: ShopProps) {
           ))}
         </div>
       ) : (
-        /* Purchases history */
-        <div className="space-y-3">
+        <div className="bg-white border border-slate-200 divide-y divide-slate-100">
           {myPurchases.length === 0 ? (
-            <div className="text-center py-12 opacity-50" style={{ color: kafela.textColor }}>
-              <p className="text-4xl mb-3">🛍️</p>
-              <p>لا توجد مشتريات بعد</p>
+            <div className="text-center py-12 text-slate-400">
+              <p className="text-3xl mb-2">🛍️</p>
+              <p className="text-sm">لا توجد مشتريات بعد</p>
             </div>
           ) : (
             myPurchases.map((p) => (
-              <motion.div
+              <div
                 key={p.id}
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                className="flex items-center justify-between p-3 rounded-xl border"
-                style={{
-                  borderColor: `${kafela.borderColor}44`,
-                  background: `${kafela.color}22`,
-                }}
+                className="flex items-center justify-between p-4"
               >
                 <div>
-                  <p className="font-bold text-sm" style={{ color: kafela.textColor }}>
-                    {p.itemName}
-                  </p>
-                  <p className="text-xs opacity-50" style={{ color: kafela.textColor }}>
+                  <p className="font-bold text-sm text-slate-900">{p.itemName}</p>
+                  <p className="text-xs text-slate-400">
                     {new Date(p.timestamp).toLocaleString('ar')}
                   </p>
                 </div>
-                <span className="font-bold text-sm" style={{ color: kafela.accentColor }}>
+                <span className="font-bold text-sm text-red-700">
                   -{p.pointsCost} نقطة
                 </span>
-              </motion.div>
+              </div>
             ))
           )}
         </div>

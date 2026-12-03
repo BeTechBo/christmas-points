@@ -7,7 +7,7 @@ import { Kafela, KafelaId, ShopItem, Purchase } from '@/lib/types';
 import { KAFELAS } from '@/lib/constants';
 import { subscribeKafelas, subscribeShop, subscribePurchases } from '@/lib/firestore';
 import { Shop } from '@/components/Shop';
-import { Leaderboard } from '@/components/KafelaCard';
+import { Leaderboard, Snowflake } from '@/components/KafelaCard';
 
 type Tab = 'home' | 'shop' | 'leaderboard';
 
@@ -20,7 +20,6 @@ export default function KafelaPage() {
   const [shopItems, setShopItems] = useState<ShopItem[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [activeTab, setActiveTab] = useState<Tab>('home');
-  const [loaded, setLoaded] = useState(false);
 
   const kafela = kafelas[kafelaId] || KAFELAS[kafelaId as KafelaId];
 
@@ -30,7 +29,7 @@ export default function KafelaPage() {
       return;
     }
     const unsubs = [
-      subscribeKafelas((data) => { setKafelas(data); setLoaded(true); }),
+      subscribeKafelas((data) => setKafelas(data)),
       subscribeShop(setShopItems),
       subscribePurchases(setPurchases),
     ];
@@ -39,151 +38,108 @@ export default function KafelaPage() {
 
   if (!kafela) return null;
 
-  const rank = Object.values(kafelas)
-    .sort((a, b) => b.points - a.points)
-    .findIndex((k) => k.id === kafelaId) + 1 || 1;
-
-  const rankEmoji = ['🥇', '🥈', '🥉', '4️⃣'][rank - 1];
+  const rank =
+    Object.values(kafelas)
+      .sort((a, b) => b.points - a.points)
+      .findIndex((k) => k.id === kafelaId) + 1 || 1;
 
   return (
-    <div
-      className="min-h-screen relative overflow-hidden"
-      style={{ background: `linear-gradient(160deg, #050510 0%, ${kafela.color}22 50%, #050510 100%)` }}
-      dir="rtl"
-    >
-      {/* Background pattern */}
-      <div
-        className="fixed inset-0 opacity-5 pointer-events-none"
-        style={{
-          backgroundImage: `radial-gradient(circle at 20% 20%, ${kafela.accentColor} 0%, transparent 50%), radial-gradient(circle at 80% 80%, ${kafela.color} 0%, transparent 50%)`,
-        }}
-      />
-
-      {/* Floating Christmas elements */}
-      <div className="fixed top-10 right-5 text-4xl animate-bounce opacity-20" style={{ animationDuration: '3s' }}>🎄</div>
-      <div className="fixed top-20 left-5 text-3xl animate-bounce opacity-20" style={{ animationDuration: '4s', animationDelay: '1s' }}>⭐</div>
-      <div className="fixed bottom-20 right-10 text-2xl animate-bounce opacity-15" style={{ animationDuration: '5s' }}>❄️</div>
-
-      {/* Header */}
-      <div
-        className="sticky top-0 z-30 px-4 py-3 border-b"
-        style={{
-          background: `${kafela.color}cc`,
-          borderColor: `${kafela.borderColor}44`,
-          backdropFilter: 'blur(12px)',
-          boxShadow: `0 4px 20px ${kafela.glowColor}`,
-        }}
-      >
-        <div className="max-w-2xl mx-auto flex items-center justify-between">
-          <button
-            onClick={() => router.push('/')}
-            className="text-sm opacity-70 hover:opacity-100 transition-opacity"
-            style={{ color: kafela.textColor }}
-          >
-            ← رجوع
-          </button>
-          <div className="text-center">
-            <div className="flex items-center gap-2 justify-center">
-              <span className="text-xl">{kafela.icon}</span>
-              <h1 className="font-bold text-lg" style={{ color: kafela.textColor }}>
-                {kafela.nameAr}
-              </h1>
-            </div>
-          </div>
-          <div className="text-right">
-            <span className="text-xs opacity-60" style={{ color: kafela.textColor }}>المركز</span>
-            <div className="text-xl">{rankEmoji}</div>
-          </div>
-        </div>
+    <div className="min-h-screen bg-[#F2F6FA] relative overflow-hidden" dir="rtl">
+      {/* Subtle Snowflakes */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
+        {Array.from({ length: 12 }, (_, i) => (
+          <Snowflake key={i} id={i} />
+        ))}
       </div>
 
+      {/* Top Kafela + Christmas Header */}
+      <header
+        className="sticky top-0 z-30 text-white border-b-4 border-[#B45309] shadow-sm"
+        style={{ backgroundColor: kafela.color }}
+      >
+        <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
+          <button
+            onClick={() => router.push('/')}
+            className="text-xs font-bold px-3 py-1.5 bg-white/15 hover:bg-white/25 border border-white/25 cursor-pointer transition-colors"
+          >
+            ← الرئيسية
+          </button>
+          <div className="flex items-center gap-2">
+            <span className="text-xl">{kafela.icon}</span>
+            <h1 className="font-bold text-lg">{kafela.nameAr}</h1>
+          </div>
+          <div className="text-xs font-bold px-2.5 py-1 bg-black/20 border border-white/20">
+            المركز #{rank}
+          </div>
+        </div>
+      </header>
+
       {/* Content */}
-      <div className="max-w-2xl mx-auto px-4 pb-32 pt-4">
-        {/* Points hero */}
+      <main className="relative z-10 max-w-2xl mx-auto px-4 pb-28 pt-6">
         <AnimatePresence mode="wait">
           {activeTab === 'home' && (
             <motion.div
               key="home"
-              initial={{ opacity: 0, y: 20 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="text-center pt-6 pb-8"
+              exit={{ opacity: 0, y: -12 }}
+              className="space-y-4"
             >
-              {/* Big points display */}
-              <motion.div
-                className="inline-block mb-6"
-                animate={{ scale: [1, 1.02, 1] }}
-                transition={{ duration: 2, repeat: Infinity }}
+              {/* Hero Score Box */}
+              <div
+                className="bg-white border border-slate-200 border-t-4 p-6 text-center shadow-xs"
+                style={{ borderTopColor: kafela.color }}
               >
-                <div
-                  className="w-48 h-48 mx-auto rounded-full flex flex-col items-center justify-center border-4"
-                  style={{
-                    borderColor: kafela.borderColor,
-                    background: `radial-gradient(circle, ${kafela.color}88 0%, ${kafela.color}22 100%)`,
-                    boxShadow: `0 0 60px ${kafela.glowColor}, inset 0 0 40px ${kafela.color}44`,
-                  }}
-                >
-                  <span className="text-5xl mb-1">{kafela.icon}</span>
-                  <span className="text-4xl font-bold" style={{ color: kafela.accentColor }}>
+                <div className="text-4xl mb-2">{kafela.icon}</div>
+                <h2 className="text-2xl font-black mb-1" style={{ color: kafela.textColor }}>
+                  {kafela.nameAr}
+                </h2>
+                <p className="text-xs text-slate-500 mb-5">{kafela.description}</p>
+
+                <div className="inline-block bg-[#F2F6FA] border border-slate-200 px-8 py-4">
+                  <p className="text-xs font-semibold text-slate-500 mb-1">النقاط الحالية</p>
+                  <p className="text-5xl font-black" style={{ color: kafela.color }}>
                     {(kafela.points || 0).toLocaleString()}
-                  </span>
-                  <span className="text-sm opacity-70" style={{ color: kafela.textColor }}>نقطة</span>
+                  </p>
                 </div>
-              </motion.div>
+              </div>
 
-              <h2 className="text-3xl font-bold mb-2" style={{ color: kafela.textColor }}>
-                {kafela.nameAr}
-              </h2>
-              <p className="opacity-60 mb-6" style={{ color: kafela.textColor }}>
-                {kafela.description}
-              </p>
+              {/* Quick Stats */}
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  { label: 'المركز', value: `#${rank}` },
+                  { label: 'النقاط', value: (kafela.points || 0).toLocaleString() },
+                  { label: 'المشتريات', value: purchases.filter((p) => p.kafelaId === kafelaId).length },
+                ].map((stat) => (
+                  <div
+                    key={stat.label}
+                    className="p-3 bg-white border border-slate-200 text-center"
+                  >
+                    <div className="text-xl font-black" style={{ color: kafela.color }}>
+                      {stat.value}
+                    </div>
+                    <div className="text-xs text-slate-500 mt-0.5">{stat.label}</div>
+                  </div>
+                ))}
+              </div>
 
-              {/* Leaders */}
-              {kafela.leaders && kafela.leaders.length > 0 && (
-                <div
-                  className="inline-flex flex-col items-center gap-2 px-6 py-4 rounded-2xl border mb-6"
-                  style={{
-                    borderColor: `${kafela.borderColor}66`,
-                    background: `${kafela.color}22`,
-                  }}
-                >
-                  <span className="text-xs opacity-60" style={{ color: kafela.textColor }}>
-                    👤 قيادة القافلة
-                  </span>
-                  <div className="flex flex-wrap gap-2 justify-center">
+              {/* Leaders Box */}
+              <div className="bg-white border border-slate-200 p-4">
+                <h3 className="text-xs font-bold text-slate-500 mb-2">قيادة القافلة</h3>
+                {kafela.leaders && kafela.leaders.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
                     {kafela.leaders.map((leader, i) => (
                       <span
                         key={i}
-                        className="px-3 py-1 rounded-full text-sm font-bold"
-                        style={{ background: `${kafela.accentColor}33`, color: kafela.textColor }}
+                        className="px-3 py-1 bg-[#F2F6FA] border border-slate-200 text-sm font-bold text-slate-800"
                       >
                         {leader}
                       </span>
                     ))}
                   </div>
-                </div>
-              )}
-
-              {/* Quick stats */}
-              <div className="grid grid-cols-3 gap-3 mt-6">
-                {[
-                  { label: 'المركز', value: rankEmoji, sub: `من 4` },
-                  { label: 'النقاط', value: (kafela.points || 0).toLocaleString(), sub: 'نقطة' },
-                  { label: 'المشتريات', value: purchases.filter((p) => p.kafelaId === kafelaId).length, sub: 'عنصر' },
-                ].map((stat) => (
-                  <div
-                    key={stat.label}
-                    className="p-3 rounded-xl border text-center"
-                    style={{ borderColor: `${kafela.borderColor}44`, background: `${kafela.color}22` }}
-                  >
-                    <div className="text-xl font-bold" style={{ color: kafela.accentColor }}>
-                      {stat.value}
-                    </div>
-                    <div className="text-xs opacity-60" style={{ color: kafela.textColor }}>
-                      {stat.label}
-                    </div>
-                  </div>
-                ))}
+                ) : (
+                  <p className="text-xs text-slate-400">لم يتم تعيين القيادة بعد</p>
+                )}
               </div>
             </motion.div>
           )}
@@ -191,10 +147,9 @@ export default function KafelaPage() {
           {activeTab === 'shop' && (
             <motion.div
               key="shop"
-              initial={{ opacity: 0, y: 20 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="pt-4"
+              exit={{ opacity: 0, y: -12 }}
             >
               <Shop items={shopItems} kafela={kafela} purchases={purchases} />
             </motion.div>
@@ -203,60 +158,51 @@ export default function KafelaPage() {
           {activeTab === 'leaderboard' && (
             <motion.div
               key="leaderboard"
-              initial={{ opacity: 0, y: 20 }}
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="pt-4"
+              exit={{ opacity: 0, y: -12 }}
+              className="space-y-4"
             >
-              <h2 className="text-xl font-bold text-white mb-6 text-center">🏆 ترتيب القوافل</h2>
-              <div
-                className="p-6 rounded-2xl border"
-                style={{ borderColor: `${kafela.borderColor}44`, background: `${kafela.color}11` }}
-              >
+              <div className="bg-white border border-slate-200 border-t-4 border-t-[#9E1B1B] p-5">
+                <h2 className="text-lg font-bold text-slate-900 mb-4 pb-2 border-b border-slate-100">
+                  ترتيب القوافل
+                </h2>
                 <Leaderboard kafelas={Object.values(kafelas)} />
               </div>
 
-              {/* Event Christmas decoration */}
-              <div className="mt-8 text-center space-y-2">
-                <p className="text-4xl">🎄🌟🎄</p>
-                <p className="text-white/60 text-sm">كل عام وأنتم بخير</p>
-                <p className="text-white/40 text-xs">ميلاد مجيد</p>
+              <div className="text-center py-4 text-slate-500 text-xs">
+                🎄 ميلاد مجيد · كل عام وأنتم بخير 🎄
               </div>
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
+      </main>
 
-      {/* Bottom nav */}
-      <div
-        className="fixed bottom-0 left-0 right-0 z-30 px-4 py-3 border-t"
-        style={{
-          background: `${kafela.color}ee`,
-          borderColor: `${kafela.borderColor}44`,
-          backdropFilter: 'blur(12px)',
-        }}
-      >
-        <div className="max-w-2xl mx-auto grid grid-cols-3 gap-2">
+      {/* Bottom Nav */}
+      <nav className="fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-300 shadow-sm">
+        <div className="max-w-2xl mx-auto grid grid-cols-3 divide-x divide-x-reverse divide-slate-200">
           {([
             { key: 'home', label: 'الرئيسية', emoji: kafela.icon },
             { key: 'shop', label: 'المتجر', emoji: '🏪' },
             { key: 'leaderboard', label: 'الترتيب', emoji: '🏆' },
-          ] as const).map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => setActiveTab(tab.key)}
-              className="flex flex-col items-center gap-1 py-2 rounded-xl transition-all"
-              style={{
-                background: activeTab === tab.key ? `${kafela.accentColor}33` : 'transparent',
-                color: activeTab === tab.key ? kafela.accentColor : `${kafela.textColor}88`,
-              }}
-            >
-              <span className="text-xl">{tab.emoji}</span>
-              <span className="text-xs font-bold">{tab.label}</span>
-            </button>
-          ))}
+          ] as const).map((tab) => {
+            const active = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                onClick={() => setActiveTab(tab.key)}
+                className={`flex flex-col items-center gap-0.5 py-2.5 cursor-pointer transition-colors ${
+                  active ? 'text-white font-bold' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+                style={active ? { backgroundColor: kafela.color } : undefined}
+              >
+                <span className="text-base">{tab.emoji}</span>
+                <span className="text-xs">{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
-      </div>
+      </nav>
     </div>
   );
 }

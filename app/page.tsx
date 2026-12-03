@@ -8,20 +8,17 @@ import { KAFELAS, KAFELA_IDS } from '@/lib/constants';
 import { subscribeKafelas, initializeData } from '@/lib/firestore';
 import { KafelaCard, Snowflake, Leaderboard } from '@/components/KafelaCard';
 
-const SNOW_COUNT = 20;
+const SNOW_COUNT = 18;
 
 export default function HomePage() {
   const router = useRouter();
   const [kafelas, setKafelas] = useState<Record<string, Kafela>>(
     Object.fromEntries(KAFELA_IDS.map((id) => [id, { ...KAFELAS[id] }]))
   );
-  const [initialized, setInitialized] = useState(false);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
 
   useEffect(() => {
-    initializeData()
-      .then(() => setInitialized(true))
-      .catch(console.error);
+    initializeData().catch(console.error);
 
     const unsub = subscribeKafelas((data) => {
       setKafelas((prev) => ({ ...prev, ...data }));
@@ -37,55 +34,40 @@ export default function HomePage() {
   sortedKafelas.forEach((k, i) => { ranks[k.id] = i + 1; });
 
   return (
-    <div className="min-h-screen bg-[#050510] relative overflow-hidden" dir="rtl">
-      {/* Snowflakes */}
+    <div className="min-h-screen bg-[#F2F6FA] relative overflow-hidden" dir="rtl">
+      {/* Subtle Cold Snowflakes */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
         {Array.from({ length: SNOW_COUNT }, (_, i) => (
           <Snowflake key={i} id={i} />
         ))}
       </div>
 
-      {/* Background gradient blobs */}
-      <div className="fixed inset-0 pointer-events-none z-0">
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-red-900/10 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-green-900/10 rounded-full blur-3xl" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-yellow-900/5 rounded-full blur-3xl" />
-      </div>
-
-      <div className="relative z-10 max-w-2xl mx-auto px-4 pb-16 pt-8">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          className="text-center mb-8"
-        >
-          <div className="flex justify-center gap-3 text-4xl mb-4">
-            <span className="animate-bounce" style={{ animationDelay: '0s' }}>🎄</span>
-            <span className="animate-bounce" style={{ animationDelay: '0.2s' }}>⭐</span>
-            <span className="animate-bounce" style={{ animationDelay: '0.4s' }}>🎄</span>
+      {/* Top Christmas Red Banner */}
+      <header className="relative z-10 bg-[#9E1B1B] text-white border-b-4 border-[#B45309] shadow-sm">
+        <div className="max-w-3xl mx-auto px-4 py-8 text-center">
+          <div className="flex justify-center gap-3 text-2xl mb-3">
+            <span>🎄</span>
+            <span>⭐</span>
+            <span>🎄</span>
           </div>
-
-          <h1 className="text-4xl font-bold text-white mb-2 drop-shadow-lg">
-            احتفال{' '}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-red-400 via-yellow-400 to-green-400">
-              عيد الميلاد
-            </span>
+          <h1 className="text-3xl sm:text-4xl font-black tracking-tight mb-2">
+            احتفال عيد الميلاد
           </h1>
-          <p className="text-gray-400 text-sm mb-1">نظام نقاط القوافل</p>
-          <p className="text-gray-500 text-xs">ميلاد مجيد وكل عام وأنتم بخير 🙏</p>
-        </motion.div>
+          <p className="text-red-100 text-sm font-semibold">
+            نظام نقاط القوافل · ميلاد مجيد وكل عام وأنتم بخير
+          </p>
+        </div>
+      </header>
 
-        {/* Stars/decorations row */}
-        <div className="flex justify-center gap-6 mb-8 text-2xl opacity-40">
-          <span>✨</span>
-          <span>🕊️</span>
-          <span>✝️</span>
-          <span>🕊️</span>
-          <span>✨</span>
+      {/* Main Content */}
+      <main className="relative z-10 max-w-3xl mx-auto px-4 py-8 pb-16">
+        {/* Section Heading */}
+        <div className="flex items-center justify-between mb-4 pb-2 border-b border-slate-300">
+          <h2 className="text-sm font-bold text-slate-700">اختر قافلتك</h2>
+          <span className="text-xs text-slate-500">تحديث مباشر</span>
         </div>
 
-        {/* Kafela cards */}
+        {/* Kafela Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
           {sortedKafelas.map((kafela, i) => (
             <KafelaCard
@@ -97,14 +79,13 @@ export default function HomePage() {
           ))}
         </div>
 
-        {/* Leaderboard toggle */}
-        <motion.button
+        {/* Leaderboard Toggle */}
+        <button
           onClick={() => setShowLeaderboard((v) => !v)}
-          className="w-full py-3 rounded-2xl border border-yellow-700/50 text-yellow-400 font-bold text-sm bg-yellow-900/10 hover:bg-yellow-900/20 transition-colors mb-4"
-          whileTap={{ scale: 0.98 }}
+          className="w-full py-3 bg-white border border-slate-300 border-r-4 border-r-[#9E1B1B] text-slate-800 font-bold text-sm hover:bg-slate-50 transition-colors cursor-pointer mb-4 shadow-xs"
         >
-          {showLeaderboard ? '▲ إخفاء الترتيب' : '🏆 عرض الترتيب الكامل'}
-        </motion.button>
+          {showLeaderboard ? '▲ إخفاء الترتيب العام' : '🏆 عرض الترتيب العام للقوافل'}
+        </button>
 
         <AnimatePresence>
           {showLeaderboard && (
@@ -114,7 +95,7 @@ export default function HomePage() {
               exit={{ opacity: 0, height: 0 }}
               className="overflow-hidden mb-8"
             >
-              <div className="p-6 rounded-2xl border border-yellow-700/30 bg-yellow-900/10">
+              <div className="p-5 bg-white border border-slate-200 shadow-xs">
                 <Leaderboard kafelas={sortedKafelas} />
               </div>
             </motion.div>
@@ -122,15 +103,15 @@ export default function HomePage() {
         </AnimatePresence>
 
         {/* Admin link */}
-        <div className="text-center">
+        <div className="text-center pt-4 border-t border-slate-200">
           <button
             onClick={() => router.push('/admin')}
-            className="text-xs text-gray-600 hover:text-gray-400 transition-colors underline underline-offset-2"
+            className="text-xs font-semibold text-slate-500 hover:text-[#9E1B1B] transition-colors cursor-pointer underline underline-offset-4"
           >
-            🔐 دخول المشرف
+            دخول المشرف (Admin)
           </button>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
