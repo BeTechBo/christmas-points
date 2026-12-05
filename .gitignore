@@ -5,3 +5,7 @@ out
 dist
 .DS_Store
 *.log
+
+# firebase emulator
+firestore-debug.log
+ui-debug.log

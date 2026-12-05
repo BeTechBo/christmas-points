@@ -216,7 +216,10 @@ export function AdminPanel({
                   isSelected ? 'border-2 shadow-sm' : 'border-slate-200 hover:border-slate-300'
                 }`}
                 style={{
-                  borderColor: isSelected ? k.color : undefined,
+                  // Longhands only: mixing borderColor with borderTopColor breaks React rerenders.
+                  borderLeftColor: isSelected ? k.color : undefined,
+                  borderRightColor: isSelected ? k.color : undefined,
+                  borderBottomColor: isSelected ? k.color : undefined,
                   borderTopWidth: '4px',
                   borderTopColor: k.color,
                 }}
