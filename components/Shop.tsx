@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { QRCodeSVG } from 'qrcode.react';
 import { ShopItem, Kafela, Purchase, PurchaseRequest, KafelaId } from '@/lib/types';
 import { createPurchaseRequest, subscribePurchaseRequest } from '@/lib/firestore';
-import { KAFELA_IDS, KAFELAS } from '@/lib/constants';
+import { KAFELA_IDS, KAFELAS, ONE_TIME_MESSAGES } from '@/lib/constants';
 
 interface ShopProps {
   items: ShopItem[];
@@ -28,6 +28,8 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
   const [activeRequest, setActiveRequest] = useState<PurchaseRequest | null>(null);
 
   const myPurchases = purchases.filter((p) => p.kafelaId === kafela.id);
+  const ownedIds = new Set(myPurchases.map((p) => p.itemId));
+  const [messageItemId, setMessageItemId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!activeRequestId) {
@@ -41,6 +43,10 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
   }, [activeRequestId]);
 
   const startPurchase = async (item: ShopItem, targetId?: KafelaId) => {
+    if (ownedIds.has(item.id) && item.id in ONE_TIME_MESSAGES) {
+      setMessageItemId(item.id);
+      return;
+    }
     if (kafela.points < item.pointsCost) {
       setMessage({ text: 'نقاطك غير كافية!', type: 'error' });
       setTimeout(() => setMessage(null), 3000);
@@ -214,6 +220,11 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
                       تم خصم {activeRequest.wildcardDeduction ?? 50} نقطة من {activeRequest.targetKafelaName}
                     </p>
                   )}
+                  {ONE_TIME_MESSAGES[activeRequest.itemId] && (
+                    <p className="mt-3 p-4 bg-[#F2F6FA] border border-slate-300 text-base font-bold text-slate-900 whitespace-pre-line">
+                      {ONE_TIME_MESSAGES[activeRequest.itemId]}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -229,6 +240,40 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
 
               <button
                 onClick={() => setActiveRequestId(null)}
+                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold cursor-pointer"
+              >
+                إغلاق
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Unlocked Message Modal */}
+      <AnimatePresence>
+        {messageItemId && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+            onClick={() => setMessageItemId(null)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="w-full max-w-sm bg-white border border-slate-300 border-t-4 border-t-[#9E1B1B] p-6 text-center shadow-lg"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <p className="text-xs font-bold text-[#9E1B1B] mb-1">🔓 رسالة مفتوحة</p>
+              <h3 className="text-lg font-black text-slate-900 mb-3">
+                {items.find((i) => i.id === messageItemId)?.nameAr}
+              </h3>
+              <p className="p-4 mb-4 bg-[#F2F6FA] border border-slate-300 text-base font-bold text-slate-900 whitespace-pre-line">
+                {ONE_TIME_MESSAGES[messageItemId]}
+              </p>
+              <button
+                onClick={() => setMessageItemId(null)}
                 className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold cursor-pointer"
               >
                 إغلاق
@@ -284,7 +329,8 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
                 {items
                   .filter((i) => i.category === cat && i.available)
                   .map((item) => {
-                    const canAfford = kafela.points >= item.pointsCost;
+                    const owned = ownedIds.has(item.id) && item.id in ONE_TIME_MESSAGES;
+                    const canAfford = owned || kafela.points >= item.pointsCost;
                     return (
                       <div
                         key={item.id}
@@ -306,7 +352,7 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
 
                         <div className="flex items-center justify-between pt-3 border-t border-slate-100">
                           <span className="font-black text-base" style={{ color: kafela.color }}>
-                            {item.pointsCost} نقطة
+                            {owned ? '✅ مملوك' : `${item.pointsCost} نقطة`}
                           </span>
                           <button
                             onClick={() => startPurchase(item)}
@@ -314,7 +360,7 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
                             className="px-4 py-1.5 text-xs font-bold text-white cursor-pointer disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed transition-colors"
                             style={canAfford ? { backgroundColor: kafela.color } : undefined}
                           >
-                            {creating === item.id ? '...' : canAfford ? 'شراء (QR)' : 'غير كافٍ'}
+                            {creating === item.id ? '...' : owned ? '🔓 عرض الرسالة' : canAfford ? 'شراء (QR)' : 'غير كافٍ'}
                           </button>
                         </div>
                       </div>
@@ -339,6 +385,14 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
               >
                 <div>
                   <p className="font-bold text-sm text-slate-900">{p.itemName}</p>
+                  {ONE_TIME_MESSAGES[p.itemId] && (
+                    <button
+                      onClick={() => setMessageItemId(p.itemId)}
+                      className="text-xs font-bold text-[#9E1B1B] underline cursor-pointer"
+                    >
+                      🔓 عرض الرسالة
+                    </button>
+                  )}
                   {p.targetKafelaName && (
                     <p className="text-xs text-amber-800 font-semibold">
                       ضد: {p.targetKafelaName}

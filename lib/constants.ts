@@ -186,3 +186,16 @@ export const DEFAULT_KAFELA_PINS: Record<KafelaId, string> = {
 };
 
 export const KAFELA_IDS: KafelaId[] = ['faris', 'babel', 'sheba', 'arabia'];
+
+// One-time items: owned forever after first purchase; the text is revealed on purchase and re-viewable anytime.
+// Replace the placeholder texts with the real clues.
+export const ONE_TIME_MESSAGES: Record<string, string> = {
+  letter1: 'رسالة الحرف 1 — ضع النص هنا',
+  letter2: 'رسالة الحرف 2 — ضع النص هنا',
+  letter3: 'رسالة الحرف 3 — ضع النص هنا',
+  letter4: 'رسالة الحرف 4 — ضع النص هنا',
+  letter5: 'رسالة الحرف 5 — ضع النص هنا',
+  letter6: 'رسالة الحرف 6 — ضع النص هنا',
+  pad: 'رسالة اللوحة — ضع النص هنا',
+  qrcode: 'رسالة رمز QR — ضع النص هنا',
+};

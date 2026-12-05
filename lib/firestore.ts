@@ -15,6 +15,7 @@ import {
   increment,
   writeBatch,
   runTransaction,
+  where,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import {
@@ -26,7 +27,11 @@ import {
   PointsEvent,
   AppSettings,
 } from './types';
-import { KAFELAS, SHOP_ITEMS, DEFAULT_KAFELA_PINS } from './constants';
+import { KAFELAS, SHOP_ITEMS, DEFAULT_KAFELA_PINS, ONE_TIME_MESSAGES } from './constants';
+
+const ALREADY_OWNED = 'هذا العنصر مملوك لقافلتك بالفعل';
+// One-time purchases use a fixed doc id so the approval transaction can detect a duplicate.
+const oneTimePurchaseId = (kafelaId: string, itemId: string) => `${kafelaId}_${itemId}`;
 
 // ─── Collection refs ─────────────────────────────────────────────
 const kafelasRef = collection(db, 'kafelas');
@@ -170,6 +175,12 @@ export async function createPurchaseRequest(
   if (item.isWildcard && !targetKafela) {
     throw new Error('اختر القافلة المستهدفة');
   }
+  if (item.id in ONE_TIME_MESSAGES) {
+    const owned = await getDocs(
+      query(purchasesRef, where('kafelaId', '==', kafela.id), where('itemId', '==', item.id))
+    );
+    if (!owned.empty) throw new Error(ALREADY_OWNED);
+  }
 
   const payload: Record<string, unknown> = {
     kafelaId: kafela.id,
@@ -229,6 +240,14 @@ export async function approvePurchaseRequest(
       return { ok: false, message: 'نقاط القافلة لم تعد كافية' };
     }
 
+    const oneTime = reqData.itemId in ONE_TIME_MESSAGES;
+    const purchaseDoc = oneTime
+      ? doc(purchasesRef, oneTimePurchaseId(reqData.kafelaId, reqData.itemId))
+      : doc(purchasesRef);
+    if (oneTime && (await tx.get(purchaseDoc)).exists()) {
+      return { ok: false, message: ALREADY_OWNED };
+    }
+
     // Read target kafela before writes if wildcard
     let targetRef = null;
     let targetNewPoints = 0;
@@ -256,7 +275,6 @@ export async function approvePurchaseRequest(
       resolvedAt: serverTimestamp(),
     });
 
-    const purchaseDoc = doc(purchasesRef);
     const purchasePayload: Record<string, unknown> = {
       kafelaId: reqData.kafelaId,
       itemId: reqData.itemId,
@@ -374,10 +392,13 @@ export async function getPointsHistory(kafelaId: KafelaId): Promise<PointsEvent[
 }
 
 export async function verifyAdmin(password: string): Promise<boolean> {
-  const snap = await getDoc(settingsRef);
-  if (!snap.exists()) return false;
-  const settings = snap.data() as AppSettings;
-  return settings.adminPassword === password;
+  let snap = await getDoc(settingsRef);
+  // Fresh DB (emulator restarts wipe data): seed it so /admin works without visiting home first.
+  if (!snap.exists()) {
+    await initializeData();
+    snap = await getDoc(settingsRef);
+  }
+  return (snap.data() as AppSettings | undefined)?.adminPassword === password;
 }
 
 export async function resetAllPoints() {
