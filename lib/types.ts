@@ -26,6 +26,9 @@ export interface ShopItem {
   placeholderEmoji: string;
   category: string;
   available: boolean;
+  order?: number;
+  isWildcard?: boolean;
+  wildcardDeduction?: number;
 }
 
 export interface Purchase {
@@ -36,6 +39,23 @@ export interface Purchase {
   pointsCost: number;
   timestamp: number;
   purchasedBy?: string;
+  targetKafelaId?: KafelaId;
+  targetKafelaName?: string;
+}
+
+export interface PurchaseRequest {
+  id: string;
+  kafelaId: KafelaId;
+  kafelaName: string;
+  itemId: string;
+  itemName: string;
+  pointsCost: number;
+  targetKafelaId?: KafelaId;
+  targetKafelaName?: string;
+  wildcardDeduction?: number;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: number;
+  resolvedAt?: number;
 }
 
 export interface PointsEvent {

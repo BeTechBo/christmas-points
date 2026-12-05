@@ -1,55 +1,86 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShopItem, Kafela, Purchase } from '@/lib/types';
-import { buyItem } from '@/lib/firestore';
+import { QRCodeSVG } from 'qrcode.react';
+import { ShopItem, Kafela, Purchase, PurchaseRequest, KafelaId } from '@/lib/types';
+import { createPurchaseRequest, subscribePurchaseRequest } from '@/lib/firestore';
+import { KAFELA_IDS, KAFELAS } from '@/lib/constants';
 
 interface ShopProps {
   items: ShopItem[];
   kafela: Kafela;
+  allKafelas: Record<string, Kafela>;
   purchases: Purchase[];
 }
 
-export function Shop({ items, kafela, purchases }: ShopProps) {
-  const [buying, setBuying] = useState<string | null>(null);
+export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
+  const [creating, setCreating] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [activeTab, setActiveTab] = useState<'shop' | 'purchases'>('shop');
 
+  // Wildcard target picker
+  const [wildcardItem, setWildcardItem] = useState<ShopItem | null>(null);
+  const [targetKafelaId, setTargetKafelaId] = useState<KafelaId | ''>('');
+
+  // Active QR Ticket
+  const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
+  const [activeRequest, setActiveRequest] = useState<PurchaseRequest | null>(null);
+
   const myPurchases = purchases.filter((p) => p.kafelaId === kafela.id);
 
-  const handleBuy = async (item: ShopItem) => {
+  useEffect(() => {
+    if (!activeRequestId) {
+      setActiveRequest(null);
+      return;
+    }
+    const unsub = subscribePurchaseRequest(activeRequestId, (req) => {
+      setActiveRequest(req);
+    });
+    return () => unsub();
+  }, [activeRequestId]);
+
+  const startPurchase = async (item: ShopItem, targetId?: KafelaId) => {
     if (kafela.points < item.pointsCost) {
       setMessage({ text: 'نقاطك غير كافية!', type: 'error' });
       setTimeout(() => setMessage(null), 3000);
       return;
     }
-    setBuying(item.id);
+
+    if (item.isWildcard && !targetId) {
+      setTargetKafelaId('');
+      setWildcardItem(item);
+      return;
+    }
+
+    setCreating(item.id);
     try {
-      const success = await buyItem(kafela.id, item);
-      if (success) {
-        setMessage({ text: `تم شراء ${item.nameAr} بنجاح!`, type: 'success' });
-      } else {
-        setMessage({ text: 'حدث خطأ، حاول مجدداً', type: 'error' });
-      }
-    } catch {
-      setMessage({ text: 'حدث خطأ، حاول مجدداً', type: 'error' });
-    } finally {
-      setBuying(null);
+      const target = targetId ? (allKafelas[targetId] || KAFELAS[targetId]) : undefined;
+      const reqId = await createPurchaseRequest(kafela, item, target);
+      setWildcardItem(null);
+      setActiveRequestId(reqId);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'حدث خطأ، حاول مجدداً';
+      setMessage({ text: msg, type: 'error' });
       setTimeout(() => setMessage(null), 3000);
+    } finally {
+      setCreating(null);
     }
   };
 
   const categoryLabels: Record<string, string> = {
-    food: 'طعام وشراب',
-    gift: 'هدايا',
-    honor: 'شرف وألقاب',
-    activity: 'نشاطات',
-    memory: 'ذكريات',
-    power: 'قوى خاصة',
+    letters: 'الحروف (Letters 1–6)',
+    tools: 'الأدوات والمساعدات',
+    special: 'بطاقات خاصة',
   };
 
   const categories = Array.from(new Set(items.map((i) => i.category)));
+  const otherKafelas = KAFELA_IDS.filter((id) => id !== kafela.id);
+
+  const qrUrl =
+    typeof window !== 'undefined' && activeRequestId
+      ? `${window.location.origin}/admin/redeem?id=${activeRequestId}`
+      : '';
 
   return (
     <div className="w-full" dir="rtl">
@@ -67,6 +98,142 @@ export function Shop({ items, kafela, purchases }: ShopProps) {
             }`}
           >
             {message.text}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Wildcard Target Selection Modal */}
+      <AnimatePresence>
+        {wildcardItem && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          >
+            <div className="w-full max-w-sm bg-white border border-slate-300 border-t-4 border-t-[#9E1B1B] p-5 shadow-lg">
+              <h3 className="text-lg font-bold text-slate-900 mb-1">
+                🃏 {wildcardItem.nameAr}
+              </h3>
+              <p className="text-xs text-slate-500 mb-4">
+                اختر القافلة التي تريد خصم {wildcardItem.wildcardDeduction ?? 50} نقطة منها:
+              </p>
+
+              <div className="space-y-2 mb-5">
+                {otherKafelas.map((id) => {
+                  const target = allKafelas[id] || KAFELAS[id];
+                  const selected = targetKafelaId === id;
+                  return (
+                    <button
+                      key={id}
+                      onClick={() => setTargetKafelaId(id)}
+                      className={`w-full p-3 border text-right flex items-center justify-between cursor-pointer transition-colors ${
+                        selected
+                          ? 'text-white font-bold'
+                          : 'bg-[#F8FAFC] text-slate-800 border-slate-200 hover:bg-slate-100'
+                      }`}
+                      style={selected ? { backgroundColor: target.color, borderColor: target.color } : undefined}
+                    >
+                      <span>
+                        {target.icon} {target.nameAr}
+                      </span>
+                      <span className="text-xs font-bold">
+                        {target.points.toLocaleString()} نقطة
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => targetKafelaId && startPurchase(wildcardItem, targetKafelaId)}
+                  disabled={!targetKafelaId || creating === wildcardItem.id}
+                  className="py-2.5 bg-[#9E1B1B] hover:bg-[#7F1D1D] text-white text-sm font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {creating ? '...' : 'إنشاء رمز QR'}
+                </button>
+                <button
+                  onClick={() => setWildcardItem(null)}
+                  className="py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold cursor-pointer border border-slate-300"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* QR Ticket Modal */}
+      <AnimatePresence>
+        {activeRequestId && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          >
+            <div className="w-full max-w-sm bg-white border border-slate-300 border-t-4 border-t-[#9E1B1B] p-6 text-center shadow-lg">
+              {(!activeRequest || activeRequest.status === 'pending') && (
+                <>
+                  <p className="text-xs font-bold text-[#9E1B1B] mb-1">رمز تأكيد الشراء</p>
+                  <h3 className="text-lg font-black text-slate-900 mb-1">
+                    {activeRequest?.itemName || 'جاري التحميل...'}
+                  </h3>
+                  {activeRequest?.targetKafelaName && (
+                    <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 inline-block mb-3">
+                      خصم {activeRequest.wildcardDeduction ?? 50} نقطة من: {activeRequest.targetKafelaName}
+                    </p>
+                  )}
+                  <p className="text-xs text-slate-500 mb-4">
+                    اعرض هذا الرمز للمشرف لمسحه بالموبايل وخصم {activeRequest?.pointsCost ?? ''} نقطة
+                  </p>
+
+                  <div className="inline-block p-4 bg-white border-2 border-slate-900 mb-4">
+                    {qrUrl && <QRCodeSVG value={qrUrl} size={190} />}
+                  </div>
+
+                  <p className="text-xs font-semibold text-slate-500 mb-4">
+                    ⏳ في انتظار مسح المشرف...
+                  </p>
+                </>
+              )}
+
+              {activeRequest?.status === 'approved' && (
+                <div className="py-4">
+                  <div className="text-5xl mb-3">✅</div>
+                  <h3 className="text-xl font-black text-emerald-800 mb-1">
+                    تم تأكيد الشراء!
+                  </h3>
+                  <p className="text-sm text-slate-600 mb-2">
+                    {activeRequest.itemName} (-{activeRequest.pointsCost} نقطة)
+                  </p>
+                  {activeRequest.targetKafelaName && (
+                    <p className="text-xs text-red-700 font-bold mb-3">
+                      تم خصم {activeRequest.wildcardDeduction ?? 50} نقطة من {activeRequest.targetKafelaName}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {activeRequest?.status === 'rejected' && (
+                <div className="py-4">
+                  <div className="text-5xl mb-3">❌</div>
+                  <h3 className="text-xl font-black text-red-800 mb-1">
+                    تم رفض الطلب
+                  </h3>
+                  <p className="text-xs text-slate-500 mb-3">لم يتم خصم أي نقاط</p>
+                </div>
+              )}
+
+              <button
+                onClick={() => setActiveRequestId(null)}
+                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold cursor-pointer"
+              >
+                إغلاق
+              </button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -126,7 +293,7 @@ export function Shop({ items, kafela, purchases }: ShopProps) {
                         }`}
                       >
                         <div>
-                          <div className="w-full h-24 bg-[#F2F6FA] border border-slate-200 mb-3 flex items-center justify-center text-4xl">
+                          <div className="w-full h-20 bg-[#F2F6FA] border border-slate-200 mb-3 flex items-center justify-center text-4xl">
                             {item.placeholderEmoji}
                           </div>
                           <h4 className="font-bold text-sm text-slate-900 mb-1">
@@ -142,12 +309,12 @@ export function Shop({ items, kafela, purchases }: ShopProps) {
                             {item.pointsCost} نقطة
                           </span>
                           <button
-                            onClick={() => handleBuy(item)}
-                            disabled={!canAfford || buying === item.id}
+                            onClick={() => startPurchase(item)}
+                            disabled={!canAfford || creating === item.id}
                             className="px-4 py-1.5 text-xs font-bold text-white cursor-pointer disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed transition-colors"
                             style={canAfford ? { backgroundColor: kafela.color } : undefined}
                           >
-                            {buying === item.id ? '...' : canAfford ? 'شراء' : 'غير كافٍ'}
+                            {creating === item.id ? '...' : canAfford ? 'شراء (QR)' : 'غير كافٍ'}
                           </button>
                         </div>
                       </div>
@@ -172,6 +339,11 @@ export function Shop({ items, kafela, purchases }: ShopProps) {
               >
                 <div>
                   <p className="font-bold text-sm text-slate-900">{p.itemName}</p>
+                  {p.targetKafelaName && (
+                    <p className="text-xs text-amber-800 font-semibold">
+                      ضد: {p.targetKafelaName}
+                    </p>
+                  )}
                   <p className="text-xs text-slate-400">
                     {new Date(p.timestamp).toLocaleString('ar')}
                   </p>

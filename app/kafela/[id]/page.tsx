@@ -151,7 +151,7 @@ export default function KafelaPage() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
             >
-              <Shop items={shopItems} kafela={kafela} purchases={purchases} />
+              <Shop items={shopItems} kafela={kafela} allKafelas={kafelas} purchases={purchases} />
             </motion.div>
           )}
 

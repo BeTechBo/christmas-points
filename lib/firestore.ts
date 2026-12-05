@@ -4,6 +4,7 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  deleteDoc,
   onSnapshot,
   addDoc,
   getDocs,
@@ -13,19 +14,29 @@ import {
   Timestamp,
   increment,
   writeBatch,
+  runTransaction,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import { KafelaId, Kafela, ShopItem, Purchase, PointsEvent, AppSettings } from './types';
+import {
+  KafelaId,
+  Kafela,
+  ShopItem,
+  Purchase,
+  PurchaseRequest,
+  PointsEvent,
+  AppSettings,
+} from './types';
 import { KAFELAS, SHOP_ITEMS } from './constants';
 
 // ─── Collection refs ─────────────────────────────────────────────
 const kafelasRef = collection(db, 'kafelas');
 const shopRef = collection(db, 'shop');
 const purchasesRef = collection(db, 'purchases');
+const requestsRef = collection(db, 'purchaseRequests');
 const eventsRef = collection(db, 'pointsEvents');
 const settingsRef = doc(db, 'settings', 'app');
 
-// ─── Initialization ───────────────────────────────────────────────
+// ─── Initialization & Shop Migration ──────────────────────────────
 export async function initializeData() {
   // Init kafelas
   for (const id of Object.keys(KAFELAS) as KafelaId[]) {
@@ -35,14 +46,26 @@ export async function initializeData() {
       await setDoc(ref, { ...KAFELAS[id], points: 0, leaders: [] });
     }
   }
-  // Init shop items
-  for (const item of SHOP_ITEMS) {
-    const ref = doc(shopRef, item.id);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, item);
+
+  // Migrate old item1..item8 if present & ensure new 10 items exist
+  const letter1Snap = await getDoc(doc(shopRef, 'letter1'));
+  if (!letter1Snap.exists()) {
+    for (let i = 1; i <= 8; i++) {
+      await deleteDoc(doc(shopRef, `item${i}`)).catch(() => {});
+    }
+    for (const item of SHOP_ITEMS) {
+      await setDoc(doc(shopRef, item.id), item);
+    }
+  } else {
+    for (const item of SHOP_ITEMS) {
+      const ref = doc(shopRef, item.id);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        await setDoc(ref, item);
+      }
     }
   }
+
   // Init settings
   const settingsSnap = await getDoc(settingsRef);
   if (!settingsSnap.exists()) {
@@ -70,6 +93,7 @@ export function subscribeShop(callback: (items: ShopItem[]) => void) {
   return onSnapshot(shopRef, (snap) => {
     const items: ShopItem[] = [];
     snap.forEach((d) => items.push(d.data() as ShopItem));
+    items.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
     callback(items);
   });
 }
@@ -83,16 +107,179 @@ export function subscribePurchases(callback: (purchases: Purchase[]) => void) {
       purchases.push({
         ...data,
         id: d.id,
-        timestamp: data.timestamp instanceof Timestamp ? data.timestamp.toMillis() : data.timestamp,
+        timestamp: data.timestamp instanceof Timestamp ? data.timestamp.toMillis() : data.timestamp || Date.now(),
       } as Purchase);
     });
     callback(purchases);
   });
 }
 
+export function subscribePurchaseRequests(callback: (reqs: PurchaseRequest[]) => void) {
+  const q = query(requestsRef, orderBy('createdAt', 'desc'));
+  return onSnapshot(q, (snap) => {
+    const reqs: PurchaseRequest[] = [];
+    snap.forEach((d) => {
+      const data = d.data();
+      reqs.push({
+        ...data,
+        id: d.id,
+        createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : data.createdAt || Date.now(),
+        resolvedAt: data.resolvedAt instanceof Timestamp ? data.resolvedAt.toMillis() : data.resolvedAt,
+      } as PurchaseRequest);
+    });
+    callback(reqs);
+  });
+}
+
+export function subscribePurchaseRequest(
+  requestId: string,
+  callback: (req: PurchaseRequest | null) => void
+) {
+  return onSnapshot(doc(requestsRef, requestId), (snap) => {
+    if (!snap.exists()) {
+      callback(null);
+      return;
+    }
+    const data = snap.data();
+    callback({
+      ...data,
+      id: snap.id,
+      createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : data.createdAt || Date.now(),
+      resolvedAt: data.resolvedAt instanceof Timestamp ? data.resolvedAt.toMillis() : data.resolvedAt,
+    } as PurchaseRequest);
+  });
+}
+
 export function subscribeSettings(callback: (s: AppSettings) => void) {
   return onSnapshot(settingsRef, (snap) => {
     if (snap.exists()) callback(snap.data() as AppSettings);
+  });
+}
+
+// ─── QR Purchase Request Flow ─────────────────────────────────────
+export async function createPurchaseRequest(
+  kafela: Kafela,
+  item: ShopItem,
+  targetKafela?: Kafela
+): Promise<string> {
+  if (kafela.points < item.pointsCost) {
+    throw new Error('نقاطك غير كافية');
+  }
+  if (item.isWildcard && !targetKafela) {
+    throw new Error('اختر القافلة المستهدفة');
+  }
+
+  const payload: Record<string, unknown> = {
+    kafelaId: kafela.id,
+    kafelaName: kafela.nameAr,
+    itemId: item.id,
+    itemName: item.nameAr,
+    pointsCost: item.pointsCost,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+  };
+
+  if (item.isWildcard && targetKafela) {
+    payload.targetKafelaId = targetKafela.id;
+    payload.targetKafelaName = targetKafela.nameAr;
+    payload.wildcardDeduction = item.wildcardDeduction ?? 50;
+  }
+
+  const docRef = await addDoc(requestsRef, payload);
+  return docRef.id;
+}
+
+export async function approvePurchaseRequest(
+  requestId: string
+): Promise<{ ok: boolean; message: string; request?: PurchaseRequest }> {
+  return await runTransaction(db, async (tx) => {
+    const reqRef = doc(requestsRef, requestId);
+    const reqSnap = await tx.get(reqRef);
+
+    if (!reqSnap.exists()) {
+      return { ok: false, message: 'طلب الشراء غير موجود' };
+    }
+
+    const reqData = reqSnap.data() as Omit<PurchaseRequest, 'id'>;
+    if (reqData.status === 'approved') {
+      return {
+        ok: false,
+        message: 'تم تفعيل هذا الرمز مسبقاً',
+        request: { ...reqData, id: reqSnap.id },
+      };
+    }
+    if (reqData.status === 'rejected') {
+      return {
+        ok: false,
+        message: 'تم رفض هذا الطلب مسبقاً',
+        request: { ...reqData, id: reqSnap.id },
+      };
+    }
+
+    const buyerRef = doc(kafelasRef, reqData.kafelaId);
+    const buyerSnap = await tx.get(buyerRef);
+    if (!buyerSnap.exists()) {
+      return { ok: false, message: 'القافلة غير موجودة' };
+    }
+
+    const buyerPoints = (buyerSnap.data() as Kafela).points || 0;
+    if (buyerPoints < reqData.pointsCost) {
+      return { ok: false, message: 'نقاط القافلة لم تعد كافية' };
+    }
+
+    // Read target kafela before writes if wildcard
+    let targetRef = null;
+    let targetNewPoints = 0;
+    if (reqData.targetKafelaId) {
+      targetRef = doc(kafelasRef, reqData.targetKafelaId);
+      const targetSnap = await tx.get(targetRef);
+      if (targetSnap.exists()) {
+        const currentTargetPts = (targetSnap.data() as Kafela).points || 0;
+        const deduction = reqData.wildcardDeduction ?? 50;
+        targetNewPoints = Math.max(0, currentTargetPts - deduction);
+      } else {
+        targetRef = null;
+      }
+    }
+
+    // Perform writes
+    tx.update(buyerRef, { points: buyerPoints - reqData.pointsCost });
+
+    if (targetRef) {
+      tx.update(targetRef, { points: targetNewPoints });
+    }
+
+    tx.update(reqRef, {
+      status: 'approved',
+      resolvedAt: serverTimestamp(),
+    });
+
+    const purchaseDoc = doc(purchasesRef);
+    const purchasePayload: Record<string, unknown> = {
+      kafelaId: reqData.kafelaId,
+      itemId: reqData.itemId,
+      itemName: reqData.itemName,
+      pointsCost: reqData.pointsCost,
+      timestamp: serverTimestamp(),
+    };
+    if (reqData.targetKafelaId) {
+      purchasePayload.targetKafelaId = reqData.targetKafelaId;
+      purchasePayload.targetKafelaName = reqData.targetKafelaName;
+    }
+    tx.set(purchaseDoc, purchasePayload);
+
+    return {
+      ok: true,
+      message: 'تم تأكيد الشراء وخصم النقاط بنجاح',
+      request: { ...reqData, id: reqSnap.id, status: 'approved' },
+    };
+  });
+}
+
+export async function rejectPurchaseRequest(requestId: string) {
+  await updateDoc(doc(requestsRef, requestId), {
+    status: 'rejected',
+    resolvedAt: serverTimestamp(),
   });
 }
 
@@ -117,25 +304,6 @@ export async function setLeaders(kafelaId: KafelaId, leaders: string[]) {
 
 export async function updateShopItem(itemId: string, data: Partial<ShopItem>) {
   await updateDoc(doc(shopRef, itemId), data);
-}
-
-export async function buyItem(kafelaId: KafelaId, item: ShopItem): Promise<boolean> {
-  const kafelaSnap = await getDoc(doc(kafelasRef, kafelaId));
-  if (!kafelaSnap.exists()) return false;
-  const kafela = kafelaSnap.data() as Kafela;
-  if (kafela.points < item.pointsCost) return false;
-
-  const batch = writeBatch(db);
-  batch.update(doc(kafelasRef, kafelaId), { points: increment(-item.pointsCost) });
-  batch.set(doc(purchasesRef), {
-    kafelaId,
-    itemId: item.id,
-    itemName: item.nameAr,
-    pointsCost: item.pointsCost,
-    timestamp: serverTimestamp(),
-  });
-  await batch.commit();
-  return true;
 }
 
 export async function getPointsHistory(kafelaId: KafelaId): Promise<PointsEvent[]> {

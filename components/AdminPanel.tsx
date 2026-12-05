@@ -3,24 +3,43 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
-import { Kafela, ShopItem, KafelaId } from '@/lib/types';
-import { addPoints, setLeaders, updateShopItem, resetAllPoints, verifyAdmin } from '@/lib/firestore';
+import { Kafela, ShopItem, KafelaId, Purchase, PurchaseRequest } from '@/lib/types';
+import {
+  addPoints,
+  setLeaders,
+  updateShopItem,
+  resetAllPoints,
+  verifyAdmin,
+  approvePurchaseRequest,
+  rejectPurchaseRequest,
+} from '@/lib/firestore';
 import { KAFELAS, KAFELA_IDS } from '@/lib/constants';
 
 interface AdminPanelProps {
   kafelas: Record<string, Kafela>;
   shopItems: ShopItem[];
+  purchases: Purchase[];
+  requests: PurchaseRequest[];
   onLogout: () => void;
 }
 
-export function AdminPanel({ kafelas, shopItems, onLogout }: AdminPanelProps) {
-  const [activeTab, setActiveTab] = useState<'points' | 'leaders' | 'shop'>('points');
+export function AdminPanel({
+  kafelas,
+  shopItems,
+  purchases,
+  requests,
+  onLogout,
+}: AdminPanelProps) {
+  const [activeTab, setActiveTab] = useState<'points' | 'purchases' | 'leaders' | 'shop'>('points');
   const [selectedKafela, setSelectedKafela] = useState<KafelaId>('faris');
   const [pointsAmount, setPointsAmount] = useState<string>('10');
   const [reason, setReason] = useState<string>('');
   const [leadersInput, setLeadersInput] = useState<Record<string, string>>({});
+  const [priceEdits, setPriceEdits] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  const pendingRequests = requests.filter((r) => r.status === 'pending');
 
   const showMessage = (text: string, type: 'success' | 'error') => {
     setMessage({ text, type });
@@ -73,6 +92,36 @@ export function AdminPanel({ kafelas, shopItems, onLogout }: AdminPanelProps) {
     try {
       await updateShopItem(itemId, { available: !current });
       showMessage('تم التحديث', 'success');
+    } catch {
+      showMessage('حدث خطأ!', 'error');
+    }
+  };
+
+  const saveItemPrice = async (itemId: string, fallback: number) => {
+    const raw = priceEdits[itemId];
+    const parsed = parseInt(raw ?? String(fallback), 10);
+    if (isNaN(parsed) || parsed < 0) return showMessage('أدخل سعر صحيح', 'error');
+    try {
+      await updateShopItem(itemId, { pointsCost: parsed });
+      showMessage('تم تحديث السعر', 'success');
+    } catch {
+      showMessage('حدث خطأ!', 'error');
+    }
+  };
+
+  const handleApproveRequest = async (reqId: string) => {
+    try {
+      const res = await approvePurchaseRequest(reqId);
+      showMessage(res.message, res.ok ? 'success' : 'error');
+    } catch {
+      showMessage('حدث خطأ!', 'error');
+    }
+  };
+
+  const handleRejectRequest = async (reqId: string) => {
+    try {
+      await rejectPurchaseRequest(reqId);
+      showMessage('تم رفض الطلب', 'success');
     } catch {
       showMessage('حدث خطأ!', 'error');
     }
@@ -153,18 +202,26 @@ export function AdminPanel({ kafelas, shopItems, onLogout }: AdminPanelProps) {
         </div>
 
         {/* Tabs */}
-        <div className="grid grid-cols-3 border border-slate-300 bg-white mb-6">
-          {(['points', 'leaders', 'shop'] as const).map((tab) => (
+        <div className="grid grid-cols-4 border border-slate-300 bg-white mb-6">
+          {([
+            { key: 'points', label: 'النقاط' },
+            {
+              key: 'purchases',
+              label: pendingRequests.length > 0 ? `المشتريات (${pendingRequests.length})` : 'المشتريات',
+            },
+            { key: 'leaders', label: 'القيادة' },
+            { key: 'shop', label: 'المتجر' },
+          ] as const).map((tab) => (
             <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`py-2.5 text-sm font-bold cursor-pointer transition-colors ${
-                activeTab === tab
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`py-2.5 text-xs sm:text-sm font-bold cursor-pointer transition-colors ${
+                activeTab === tab.key
                   ? 'bg-[#9E1B1B] text-white'
                   : 'text-slate-600 hover:bg-slate-50'
               }`}
             >
-              {tab === 'points' ? 'النقاط' : tab === 'leaders' ? 'القيادة' : 'المتجر'}
+              {tab.label}
             </button>
           ))}
         </div>
@@ -260,6 +317,88 @@ export function AdminPanel({ kafelas, shopItems, onLogout }: AdminPanelProps) {
           </div>
         )}
 
+        {/* Purchases & Live Requests Tab */}
+        {activeTab === 'purchases' && (
+          <div className="space-y-6">
+            {/* Pending QR Requests */}
+            <div>
+              <h3 className="text-xs font-bold text-slate-600 mb-2">
+                طلبات في انتظار المسح أو التأكيد ({pendingRequests.length})
+              </h3>
+              <div className="bg-white border border-slate-200 divide-y divide-slate-100">
+                {pendingRequests.length === 0 ? (
+                  <p className="p-4 text-xs text-slate-400 text-center">لا توجد طلبات معلقة حالياً</p>
+                ) : (
+                  pendingRequests.map((req) => (
+                    <div key={req.id} className="p-4 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="font-bold text-sm text-slate-900">
+                          {req.kafelaName} ← {req.itemName}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          التكلفة: {req.pointsCost} نقطة
+                          {req.targetKafelaName ? ` · خصم من: ${req.targetKafelaName}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          onClick={() => handleApproveRequest(req.id)}
+                          className="px-3 py-1.5 bg-[#14532D] text-white text-xs font-bold cursor-pointer"
+                        >
+                          تأكيد
+                        </button>
+                        <button
+                          onClick={() => handleRejectRequest(req.id)}
+                          className="px-3 py-1.5 bg-red-50 text-red-700 border border-red-200 text-xs font-bold cursor-pointer"
+                        >
+                          رفض
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Completed Purchases Feed */}
+            <div>
+              <h3 className="text-xs font-bold text-slate-600 mb-2">
+                سجل المشتريات المباشر ({purchases.length})
+              </h3>
+              <div className="bg-white border border-slate-200 divide-y divide-slate-100">
+                {purchases.length === 0 ? (
+                  <p className="p-6 text-xs text-slate-400 text-center">لا توجد مشتريات مؤكدة بعد</p>
+                ) : (
+                  purchases.map((p) => {
+                    const buyer = kafelas[p.kafelaId] || KAFELAS[p.kafelaId];
+                    return (
+                      <div key={p.id} className="p-4 flex items-center justify-between">
+                        <div>
+                          <p className="font-bold text-sm text-slate-900">
+                            {buyer?.icon} {buyer?.nameAr || p.kafelaId} اشترت{' '}
+                            <span style={{ color: buyer?.color }}>{p.itemName}</span>
+                          </p>
+                          {p.targetKafelaName && (
+                            <p className="text-xs font-bold text-amber-800">
+                              خصم Wildcard من: {p.targetKafelaName}
+                            </p>
+                          )}
+                          <p className="text-xs text-slate-400">
+                            {new Date(p.timestamp).toLocaleString('ar')}
+                          </p>
+                        </div>
+                        <span className="font-bold text-sm text-red-700">
+                          -{p.pointsCost}
+                        </span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Leaders Tab */}
         {activeTab === 'leaders' && (
           <div className="space-y-4">
@@ -305,25 +444,40 @@ export function AdminPanel({ kafelas, shopItems, onLogout }: AdminPanelProps) {
             {shopItems.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between p-4"
+                className="flex flex-wrap items-center justify-between gap-3 p-4"
               >
                 <div className="flex items-center gap-3">
                   <span className="text-2xl">{item.placeholderEmoji}</span>
                   <div>
                     <p className="font-bold text-sm text-slate-900">{item.nameAr}</p>
-                    <p className="text-xs text-slate-500">{item.pointsCost} نقطة</p>
+                    <p className="text-xs text-slate-500">{item.description}</p>
                   </div>
                 </div>
-                <button
-                  onClick={() => toggleItemAvailability(item.id, item.available)}
-                  className={`px-3 py-1.5 text-xs font-bold border cursor-pointer ${
-                    item.available
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                      : 'bg-red-50 text-red-800 border-red-300'
-                  }`}
-                >
-                  {item.available ? 'متاح ✓' : 'غير متاح'}
-                </button>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    defaultValue={item.pointsCost}
+                    onChange={(e) => setPriceEdits((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                    className="w-20 bg-[#F8FAFC] px-2 py-1 text-sm font-bold text-slate-900 border border-slate-300 text-center"
+                    min="0"
+                  />
+                  <button
+                    onClick={() => saveItemPrice(item.id, item.pointsCost)}
+                    className="px-2.5 py-1 bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                  >
+                    حفظ
+                  </button>
+                  <button
+                    onClick={() => toggleItemAvailability(item.id, item.available)}
+                    className={`px-3 py-1 text-xs font-bold border cursor-pointer ${
+                      item.available
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                        : 'bg-red-50 text-red-800 border-red-300'
+                    }`}
+                  >
+                    {item.available ? 'متاح ✓' : 'غير متاح'}
+                  </button>
+                </div>
               </div>
             ))}
           </div>
