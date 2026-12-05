@@ -13,6 +13,7 @@ import {
   verifyAdmin,
   approvePurchaseRequest,
   rejectPurchaseRequest,
+  cancelPurchase,
 } from '@/lib/firestore';
 import { KAFELAS, KAFELA_IDS, DEFAULT_KAFELA_PINS } from '@/lib/constants';
 
@@ -139,6 +140,18 @@ export function AdminPanel({
     try {
       await rejectPurchaseRequest(reqId);
       showMessage('تم رفض الطلب', 'success');
+    } catch {
+      showMessage('حدث خطأ!', 'error');
+    }
+  };
+
+  const handleCancelPurchase = async (purchase: Purchase) => {
+    if (!confirm(`هل أنت متأكد من إلغاء شراء "${purchase.itemName}" واسترداد ${purchase.pointsCost} نقطة؟`)) {
+      return;
+    }
+    try {
+      const res = await cancelPurchase(purchase.id);
+      showMessage(res.message, res.ok ? 'success' : 'error');
     } catch {
       showMessage('حدث خطأ!', 'error');
     }
@@ -404,9 +417,17 @@ export function AdminPanel({
                             {new Date(p.timestamp).toLocaleString('ar')}
                           </p>
                         </div>
-                        <span className="font-bold text-sm text-red-700">
-                          -{p.pointsCost}
-                        </span>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="font-bold text-sm text-red-700">
+                            -{p.pointsCost}
+                          </span>
+                          <button
+                            onClick={() => handleCancelPurchase(p)}
+                            className="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold cursor-pointer transition-colors"
+                          >
+                            إلغاء واسترداد
+                          </button>
+                        </div>
                       </div>
                     );
                   })

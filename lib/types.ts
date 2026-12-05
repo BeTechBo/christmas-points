@@ -42,6 +42,7 @@ export interface Purchase {
   purchasedBy?: string;
   targetKafelaId?: KafelaId;
   targetKafelaName?: string;
+  wildcardDeduction?: number;
 }
 
 export interface PurchaseRequest {

@@ -267,6 +267,7 @@ export async function approvePurchaseRequest(
     if (reqData.targetKafelaId) {
       purchasePayload.targetKafelaId = reqData.targetKafelaId;
       purchasePayload.targetKafelaName = reqData.targetKafelaName;
+      purchasePayload.wildcardDeduction = reqData.wildcardDeduction ?? 50;
     }
     tx.set(purchaseDoc, purchasePayload);
 
@@ -282,6 +283,49 @@ export async function rejectPurchaseRequest(requestId: string) {
   await updateDoc(doc(requestsRef, requestId), {
     status: 'rejected',
     resolvedAt: serverTimestamp(),
+  });
+}
+
+export async function cancelPurchase(
+  purchaseId: string
+): Promise<{ ok: boolean; message: string }> {
+  return await runTransaction(db, async (tx) => {
+    const purchaseRef = doc(purchasesRef, purchaseId);
+    const purchaseSnap = await tx.get(purchaseRef);
+
+    if (!purchaseSnap.exists()) {
+      return { ok: false, message: 'عملية الشراء غير موجودة أو تم إلغاؤها مسبقاً' };
+    }
+
+    const purchase = purchaseSnap.data() as Omit<Purchase, 'id'>;
+    const buyerRef = doc(kafelasRef, purchase.kafelaId);
+    const buyerSnap = await tx.get(buyerRef);
+
+    let targetRef = null;
+    let targetNewPoints = 0;
+    if (purchase.targetKafelaId) {
+      targetRef = doc(kafelasRef, purchase.targetKafelaId);
+      const targetSnap = await tx.get(targetRef);
+      if (targetSnap.exists()) {
+        const currentTargetPts = (targetSnap.data() as Kafela).points || 0;
+        targetNewPoints = currentTargetPts + (purchase.wildcardDeduction ?? 50);
+      } else {
+        targetRef = null;
+      }
+    }
+
+    if (buyerSnap.exists()) {
+      const currentBuyerPts = (buyerSnap.data() as Kafela).points || 0;
+      tx.update(buyerRef, { points: currentBuyerPts + purchase.pointsCost });
+    }
+
+    if (targetRef) {
+      tx.update(targetRef, { points: targetNewPoints });
+    }
+
+    tx.delete(purchaseRef);
+
+    return { ok: true, message: 'تم إلغاء الشراء واسترداد النقاط بنجاح' };
   });
 }
 
