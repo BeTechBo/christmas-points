@@ -24,9 +24,21 @@ function RedeemContent() {
   } | null>(null);
 
   useEffect(() => {
-    const saved = typeof window !== 'undefined' && localStorage.getItem('christmas_admin_auth') === 'true';
-    setIsAdmin(saved);
-    setCheckedAuth(true);
+    const savedSecret =
+      typeof window !== 'undefined' ? localStorage.getItem('christmas_admin_secret') : null;
+    if (!savedSecret) {
+      setCheckedAuth(true);
+      return;
+    }
+    verifyAdmin(savedSecret)
+      .then((ok) => {
+        if (ok) {
+          setIsAdmin(true);
+        } else {
+          localStorage.removeItem('christmas_admin_secret');
+        }
+      })
+      .finally(() => setCheckedAuth(true));
   }, []);
 
   useEffect(() => {
@@ -46,7 +58,7 @@ function RedeemContent() {
     try {
       const ok = await verifyAdmin(password);
       if (ok) {
-        localStorage.setItem('christmas_admin_auth', 'true');
+        localStorage.setItem('christmas_admin_secret', password);
         setIsAdmin(true);
       } else {
         setAuthError('كلمة المرور غير صحيحة');
@@ -71,13 +83,21 @@ function RedeemContent() {
     );
   }
 
-  if (checkedAuth && !isAdmin) {
+  if (!checkedAuth) {
+    return (
+      <div className="min-h-screen bg-[#F2F6FA] flex items-center justify-center p-4" dir="rtl">
+        <p className="text-sm font-bold text-slate-600">جاري التحقق من صلاحية المشرف...</p>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
     return (
       <div className="min-h-screen bg-[#F2F6FA] flex items-center justify-center p-4" dir="rtl">
         <div className="w-full max-w-sm bg-white border border-slate-200 border-t-4 border-t-[#9E1B1B] p-6">
           <h1 className="text-lg font-bold text-slate-900 text-center mb-1">تأكيد دخول المشرف</h1>
           <p className="text-xs text-slate-500 text-center mb-4">
-            أدخل كلمة مرور المشرف لتفعيل مسح رمز QR على هذا الموبايل
+            هذا الرمز مخصص للمشرف فقط. أدخل كلمة مرور المشرف للمتابعة
           </p>
           <form onSubmit={handleLogin} className="space-y-3">
             <input

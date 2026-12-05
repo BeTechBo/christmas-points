@@ -26,7 +26,7 @@ import {
   PointsEvent,
   AppSettings,
 } from './types';
-import { KAFELAS, SHOP_ITEMS } from './constants';
+import { KAFELAS, SHOP_ITEMS, DEFAULT_KAFELA_PINS } from './constants';
 
 // ─── Collection refs ─────────────────────────────────────────────
 const kafelasRef = collection(db, 'kafelas');
@@ -43,7 +43,9 @@ export async function initializeData() {
     const ref = doc(kafelasRef, id);
     const snap = await getDoc(ref);
     if (!snap.exists()) {
-      await setDoc(ref, { ...KAFELAS[id], points: 0, leaders: [] });
+      await setDoc(ref, { ...KAFELAS[id], points: 0, leaders: [], pin: DEFAULT_KAFELA_PINS[id] });
+    } else if (!snap.data().pin) {
+      await updateDoc(ref, { pin: DEFAULT_KAFELA_PINS[id] });
     }
   }
 
@@ -300,6 +302,10 @@ export async function addPoints(kafelaId: KafelaId, points: number, reason: stri
 
 export async function setLeaders(kafelaId: KafelaId, leaders: string[]) {
   await updateDoc(doc(kafelasRef, kafelaId), { leaders });
+}
+
+export async function setKafelaPin(kafelaId: KafelaId, pin: string) {
+  await updateDoc(doc(kafelasRef, kafelaId), { pin });
 }
 
 export async function updateShopItem(itemId: string, data: Partial<ShopItem>) {

@@ -178,4 +178,11 @@ export const SHOP_ITEMS: ShopItem[] = [
   },
 ];
 
+export const DEFAULT_KAFELA_PINS: Record<KafelaId, string> = {
+  faris: '1111',
+  babel: '2222',
+  sheba: '3333',
+  arabia: '4444',
+};
+
 export const KAFELA_IDS: KafelaId[] = ['faris', 'babel', 'sheba', 'arabia'];

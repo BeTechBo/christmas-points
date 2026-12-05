@@ -8,11 +8,13 @@ import {
   subscribeShop,
   subscribePurchases,
   subscribePurchaseRequests,
+  verifyAdmin,
 } from '@/lib/firestore';
 import { AdminPanel, AdminLogin } from '@/components/AdminPanel';
 
 export default function AdminPage() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [kafelas, setKafelas] = useState<Record<string, Kafela>>(
     Object.fromEntries(KAFELA_IDS.map((id) => [id, { ...KAFELAS[id] }]))
   );
@@ -21,9 +23,21 @@ export default function AdminPage() {
   const [requests, setRequests] = useState<PurchaseRequest[]>([]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && localStorage.getItem('christmas_admin_auth') === 'true') {
-      setIsLoggedIn(true);
+    const savedSecret =
+      typeof window !== 'undefined' ? localStorage.getItem('christmas_admin_secret') : null;
+    if (!savedSecret) {
+      setChecking(false);
+      return;
     }
+    verifyAdmin(savedSecret)
+      .then((ok) => {
+        if (ok) {
+          setIsLoggedIn(true);
+        } else {
+          localStorage.removeItem('christmas_admin_secret');
+        }
+      })
+      .finally(() => setChecking(false));
   }, []);
 
   useEffect(() => {
@@ -37,11 +51,19 @@ export default function AdminPage() {
     return () => unsubs.forEach((u) => u());
   }, [isLoggedIn]);
 
+  if (checking) {
+    return (
+      <div className="min-h-screen bg-[#F2F6FA] flex items-center justify-center" dir="rtl">
+        <p className="text-sm font-bold text-slate-600">جاري التحقق...</p>
+      </div>
+    );
+  }
+
   if (!isLoggedIn) {
     return (
       <AdminLogin
-        onLogin={() => {
-          localStorage.setItem('christmas_admin_auth', 'true');
+        onLogin={(pwd) => {
+          localStorage.setItem('christmas_admin_secret', pwd);
           setIsLoggedIn(true);
         }}
       />
@@ -55,7 +77,7 @@ export default function AdminPage() {
       purchases={purchases}
       requests={requests}
       onLogout={() => {
-        localStorage.removeItem('christmas_admin_auth');
+        localStorage.removeItem('christmas_admin_secret');
         setIsLoggedIn(false);
       }}
     />

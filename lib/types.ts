@@ -14,6 +14,7 @@ export interface Kafela {
   description: string;
   points: number;
   leaders: string[];
+  pin?: string;
 }
 
 export interface ShopItem {

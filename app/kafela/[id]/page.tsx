@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useParams, useRouter } from 'next/navigation';
 import { Kafela, KafelaId, ShopItem, Purchase } from '@/lib/types';
-import { KAFELAS } from '@/lib/constants';
+import { KAFELAS, DEFAULT_KAFELA_PINS } from '@/lib/constants';
 import { subscribeKafelas, subscribeShop, subscribePurchases } from '@/lib/firestore';
 import { Shop } from '@/components/Shop';
 import { Leaderboard, Snowflake } from '@/components/KafelaCard';
@@ -17,11 +17,17 @@ export default function KafelaPage() {
   const kafelaId = params?.id as string;
 
   const [kafelas, setKafelas] = useState<Record<string, Kafela>>({});
+  const [loaded, setLoaded] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
   const [shopItems, setShopItems] = useState<ShopItem[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [activeTab, setActiveTab] = useState<Tab>('home');
 
   const kafela = kafelas[kafelaId] || KAFELAS[kafelaId as KafelaId];
+  const expectedPin =
+    kafelas[kafelaId]?.pin || DEFAULT_KAFELA_PINS[kafelaId as KafelaId] || '';
 
   useEffect(() => {
     if (!kafelaId || !KAFELAS[kafelaId as KafelaId]) {
@@ -29,14 +35,85 @@ export default function KafelaPage() {
       return;
     }
     const unsubs = [
-      subscribeKafelas((data) => setKafelas(data)),
+      subscribeKafelas((data) => {
+        setKafelas(data);
+        setLoaded(true);
+      }),
       subscribeShop(setShopItems),
       subscribePurchases(setPurchases),
     ];
     return () => unsubs.forEach((u) => u());
   }, [kafelaId, router]);
 
+  useEffect(() => {
+    if (!loaded || !expectedPin) return;
+    const savedPin = typeof window !== 'undefined' ? localStorage.getItem(`kafela_pin_${kafelaId}`) : null;
+    setUnlocked(savedPin === expectedPin);
+  }, [loaded, expectedPin, kafelaId]);
+
+  const handleUnlock = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pinInput.trim() === expectedPin) {
+      localStorage.setItem(`kafela_pin_${kafelaId}`, expectedPin);
+      setUnlocked(true);
+      setPinError('');
+    } else {
+      setPinError('كلمة المرور غير صحيحة');
+    }
+  };
+
   if (!kafela) return null;
+
+  if (!loaded) {
+    return (
+      <div className="min-h-screen bg-[#F2F6FA] flex items-center justify-center p-4" dir="rtl">
+        <p className="text-sm font-bold text-slate-600">جاري التحميل...</p>
+      </div>
+    );
+  }
+
+  if (!unlocked) {
+    return (
+      <div className="min-h-screen bg-[#F2F6FA] flex items-center justify-center p-4" dir="rtl">
+        <div
+          className="w-full max-w-sm bg-white border border-slate-200 border-t-4 p-6 shadow-sm"
+          style={{ borderTopColor: kafela.color }}
+        >
+          <div className="text-center mb-5">
+            <div className="text-4xl mb-2">{kafela.icon}</div>
+            <h1 className="text-xl font-black text-slate-900 mb-1">{kafela.nameAr}</h1>
+            <p className="text-xs text-slate-500">أدخل كلمة مرور القافلة للدخول</p>
+          </div>
+          <form onSubmit={handleUnlock} className="space-y-4">
+            <input
+              type="password"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              className="w-full bg-[#F8FAFC] px-4 py-3 text-slate-900 text-center text-lg outline-none border border-slate-300 focus:border-slate-900 tracking-widest"
+              placeholder="••••"
+              dir="ltr"
+              autoFocus
+            />
+            {pinError && <p className="text-red-700 text-xs text-center font-bold">{pinError}</p>}
+            <button
+              type="submit"
+              className="w-full py-3 text-white font-bold text-sm cursor-pointer transition-colors"
+              style={{ backgroundColor: kafela.color }}
+            >
+              دخول القافلة
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push('/')}
+              className="w-full py-2 text-xs text-slate-500 hover:text-slate-800 underline cursor-pointer"
+            >
+              ← العودة للرئيسية
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   const rank =
     Object.values(kafelas)

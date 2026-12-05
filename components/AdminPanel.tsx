@@ -7,13 +7,14 @@ import { Kafela, ShopItem, KafelaId, Purchase, PurchaseRequest } from '@/lib/typ
 import {
   addPoints,
   setLeaders,
+  setKafelaPin,
   updateShopItem,
   resetAllPoints,
   verifyAdmin,
   approvePurchaseRequest,
   rejectPurchaseRequest,
 } from '@/lib/firestore';
-import { KAFELAS, KAFELA_IDS } from '@/lib/constants';
+import { KAFELAS, KAFELA_IDS, DEFAULT_KAFELA_PINS } from '@/lib/constants';
 
 interface AdminPanelProps {
   kafelas: Record<string, Kafela>;
@@ -35,6 +36,7 @@ export function AdminPanel({
   const [pointsAmount, setPointsAmount] = useState<string>('10');
   const [reason, setReason] = useState<string>('');
   const [leadersInput, setLeadersInput] = useState<Record<string, string>>({});
+  const [pinEdits, setPinEdits] = useState<Record<string, string>>({});
   const [priceEdits, setPriceEdits] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
@@ -68,6 +70,21 @@ export function AdminPanel({
     try {
       await setLeaders(kafelaId, leaders);
       showMessage('تم تحديث القيادة', 'success');
+    } catch {
+      showMessage('حدث خطأ!', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSetPin = async (kafelaId: KafelaId) => {
+    const current = kafelas[kafelaId]?.pin || DEFAULT_KAFELA_PINS[kafelaId];
+    const newPin = (pinEdits[kafelaId] ?? current).trim();
+    if (!newPin) return showMessage('أدخل كلمة مرور صالحة', 'error');
+    setLoading(true);
+    try {
+      await setKafelaPin(kafelaId, newPin);
+      showMessage('تم تحديث كلمة مرور القافلة', 'success');
     } catch {
       showMessage('حدث خطأ!', 'error');
     } finally {
@@ -399,22 +416,28 @@ export function AdminPanel({
           </div>
         )}
 
-        {/* Leaders Tab */}
+        {/* Leaders & PINs Tab */}
         {activeTab === 'leaders' && (
           <div className="space-y-4">
-            <p className="text-xs text-slate-600">أدخل أسماء القيادة مفصولة بفاصلة</p>
+            <p className="text-xs text-slate-600">أدخل أسماء القيادة مفصولة بفاصلة، وحدد كلمة مرور دخول كل قافلة</p>
             {KAFELA_IDS.map((id) => {
               const k = kafelas[id] || KAFELAS[id];
               const currentLeaders = (kafelas[id]?.leaders || []).join('، ');
+              const currentPin = kafelas[id]?.pin || DEFAULT_KAFELA_PINS[id];
               return (
                 <div
                   key={id}
-                  className="p-4 bg-white border border-slate-200 border-r-4"
+                  className="p-4 bg-white border border-slate-200 border-r-4 space-y-3"
                   style={{ borderRightColor: k.color }}
                 >
-                  <div className="flex items-center gap-2 mb-3">
-                    <span className="text-xl">{k.icon}</span>
-                    <span className="font-bold text-slate-900">{k.nameAr}</span>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xl">{k.icon}</span>
+                      <span className="font-bold text-slate-900">{k.nameAr}</span>
+                    </div>
+                    <span className="text-xs font-bold text-slate-500">
+                      كلمة المرور: <strong className="text-slate-800" dir="ltr">{currentPin}</strong>
+                    </span>
                   </div>
                   <div className="flex gap-2">
                     <input
@@ -429,7 +452,23 @@ export function AdminPanel({
                       className="px-5 py-2 text-sm font-bold text-white cursor-pointer transition-colors"
                       style={{ backgroundColor: k.color }}
                     >
-                      حفظ
+                      حفظ القيادة
+                    </button>
+                  </div>
+                  <div className="flex gap-2 pt-2 border-t border-slate-100">
+                    <input
+                      type="text"
+                      defaultValue={currentPin}
+                      onChange={(e) => setPinEdits((prev) => ({ ...prev, [id]: e.target.value }))}
+                      className="flex-1 bg-[#F8FAFC] px-3 py-2 text-slate-900 text-sm outline-none border border-slate-300 focus:border-[#9E1B1B]"
+                      placeholder="كلمة مرور القافلة..."
+                      dir="ltr"
+                    />
+                    <button
+                      onClick={() => handleSetPin(id)}
+                      className="px-5 py-2 text-sm font-bold bg-slate-800 hover:bg-slate-900 text-white cursor-pointer transition-colors"
+                    >
+                      تغيير الرمز
                     </button>
                   </div>
                 </div>
@@ -487,7 +526,7 @@ export function AdminPanel({
   );
 }
 
-export function AdminLogin({ onLogin }: { onLogin: () => void }) {
+export function AdminLogin({ onLogin }: { onLogin: (password: string) => void }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -499,7 +538,7 @@ export function AdminLogin({ onLogin }: { onLogin: () => void }) {
     try {
       const ok = await verifyAdmin(password);
       if (ok) {
-        onLogin();
+        onLogin(password);
       } else {
         setError('كلمة المرور غير صحيحة');
       }
