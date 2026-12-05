@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import { Kafela, ShopItem, Purchase, PurchaseRequest } from '@/lib/types';
-import { KAFELAS, KAFELA_IDS } from '@/lib/constants';
 import {
   subscribeKafelas,
   subscribeShop,
@@ -15,9 +14,7 @@ import { AdminPanel, AdminLogin } from '@/components/AdminPanel';
 export default function AdminPage() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [checking, setChecking] = useState(true);
-  const [kafelas, setKafelas] = useState<Record<string, Kafela>>(
-    Object.fromEntries(KAFELA_IDS.map((id) => [id, { ...KAFELAS[id] }]))
-  );
+  const [kafelas, setKafelas] = useState<Record<string, Kafela>>({});
   const [shopItems, setShopItems] = useState<ShopItem[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [requests, setRequests] = useState<PurchaseRequest[]>([]);

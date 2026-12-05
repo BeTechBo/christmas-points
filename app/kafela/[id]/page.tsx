@@ -3,8 +3,8 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useParams, useRouter } from 'next/navigation';
-import { Kafela, KafelaId, ShopItem, Purchase } from '@/lib/types';
-import { KAFELAS, DEFAULT_KAFELA_PINS } from '@/lib/constants';
+import { Kafela, ShopItem, Purchase } from '@/lib/types';
+import { DEFAULT_KAFELA_PINS } from '@/lib/constants';
 import { subscribeKafelas, subscribeShop, subscribePurchases } from '@/lib/firestore';
 import { Shop } from '@/components/Shop';
 import { Leaderboard, Snowflake } from '@/components/KafelaCard';
@@ -25,15 +25,15 @@ export default function KafelaPage() {
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [activeTab, setActiveTab] = useState<Tab>('home');
 
-  const kafela = kafelas[kafelaId] || KAFELAS[kafelaId as KafelaId];
-  const expectedPin =
-    kafelas[kafelaId]?.pin || DEFAULT_KAFELA_PINS[kafelaId as KafelaId] || '';
+  const kafela = kafelas[kafelaId];
+  const expectedPin = kafela?.pin || DEFAULT_KAFELA_PINS[kafelaId] || '';
+
+  // Unknown or removed team: back to home.
+  useEffect(() => {
+    if (loaded && !kafela) router.push('/');
+  }, [loaded, kafela, router]);
 
   useEffect(() => {
-    if (!kafelaId || !KAFELAS[kafelaId as KafelaId]) {
-      router.push('/');
-      return;
-    }
     const unsubs = [
       subscribeKafelas((data) => {
         setKafelas(data);
@@ -62,8 +62,6 @@ export default function KafelaPage() {
     }
   };
 
-  if (!kafela) return null;
-
   if (!loaded) {
     return (
       <div className="min-h-screen bg-[#F2F6FA] flex items-center justify-center p-4" dir="rtl">
@@ -71,6 +69,8 @@ export default function KafelaPage() {
       </div>
     );
   }
+
+  if (!kafela) return null;
 
   if (!unlocked) {
     return (

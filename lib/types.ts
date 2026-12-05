@@ -1,4 +1,5 @@
-export type KafelaId = 'faris' | 'babel' | 'sheba' | 'arabia';
+// Teams are Firestore docs: the 4 defaults use readable ids, admin-added ones get auto ids.
+export type KafelaId = string;
 
 export interface Kafela {
   id: KafelaId;

@@ -8,6 +8,8 @@ import {
   addPoints,
   setLeaders,
   setKafelaPin,
+  addKafela,
+  deleteKafela,
   updateShopItem,
   resetAllPoints,
   verifyAdmin,
@@ -15,7 +17,7 @@ import {
   rejectPurchaseRequest,
   cancelPurchase,
 } from '@/lib/firestore';
-import { KAFELAS, KAFELA_IDS, DEFAULT_KAFELA_PINS } from '@/lib/constants';
+import { DEFAULT_KAFELA_PINS } from '@/lib/constants';
 
 interface AdminPanelProps {
   kafelas: Record<string, Kafela>;
@@ -33,7 +35,10 @@ export function AdminPanel({
   onLogout,
 }: AdminPanelProps) {
   const [activeTab, setActiveTab] = useState<'points' | 'purchases' | 'leaders' | 'shop'>('points');
-  const [selectedKafela, setSelectedKafela] = useState<KafelaId>('faris');
+  const [selected, setSelectedKafela] = useState<KafelaId>('');
+  // Fall back to the first team when nothing is picked yet or the picked team was removed.
+  const selectedKafela = kafelas[selected] ? selected : Object.keys(kafelas)[0] ?? '';
+  const [newKafela, setNewKafela] = useState({ nameAr: '', icon: '🎄', color: '#0F766E', pin: '' });
   const [pointsAmount, setPointsAmount] = useState<string>('10');
   const [reason, setReason] = useState<string>('');
   const [leadersInput, setLeadersInput] = useState<Record<string, string>>({});
@@ -86,6 +91,40 @@ export function AdminPanel({
     try {
       await setKafelaPin(kafelaId, newPin);
       showMessage('تم تحديث كلمة مرور القافلة', 'success');
+    } catch {
+      showMessage('حدث خطأ!', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAddKafela = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const data = {
+      nameAr: newKafela.nameAr.trim(),
+      icon: newKafela.icon.trim() || '🎄',
+      color: newKafela.color,
+      pin: newKafela.pin.trim(),
+    };
+    if (!data.nameAr || !data.pin) return showMessage('أدخل اسم القافلة وكلمة المرور', 'error');
+    setLoading(true);
+    try {
+      await addKafela(data);
+      setNewKafela({ nameAr: '', icon: '🎄', color: '#0F766E', pin: '' });
+      showMessage('تمت إضافة القافلة', 'success');
+    } catch {
+      showMessage('حدث خطأ!', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDeleteKafela = async (k: Kafela) => {
+    if (!confirm(`هل أنت متأكد من حذف "${k.nameAr}"؟ ستُحذف القافلة ونقاطها نهائياً.`)) return;
+    setLoading(true);
+    try {
+      await deleteKafela(k.id);
+      showMessage('تم حذف القافلة', 'success');
     } catch {
       showMessage('حدث خطأ!', 'error');
     } finally {
@@ -157,7 +196,7 @@ export function AdminPanel({
     }
   };
 
-  const kafela = kafelas[selectedKafela] || KAFELAS[selectedKafela];
+  const kafela = kafelas[selectedKafela];
   const quickAmounts = [10, 25, 50, 100, 200];
 
   return (
@@ -205,8 +244,8 @@ export function AdminPanel({
       <div className="max-w-2xl mx-auto px-4">
         {/* Score summary */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-6">
-          {KAFELA_IDS.map((id) => {
-            const k = kafelas[id] || KAFELAS[id];
+          {Object.keys(kafelas).map((id) => {
+            const k = kafelas[id];
             const isSelected = selectedKafela === id;
             return (
               <button
@@ -242,7 +281,7 @@ export function AdminPanel({
               key: 'purchases',
               label: pendingRequests.length > 0 ? `المشتريات (${pendingRequests.length})` : 'المشتريات',
             },
-            { key: 'leaders', label: 'القيادة' },
+            { key: 'leaders', label: 'القوافل' },
             { key: 'shop', label: 'المتجر' },
           ] as const).map((tab) => (
             <button
@@ -265,8 +304,8 @@ export function AdminPanel({
             <div>
               <label className="text-xs font-bold text-slate-600 mb-2 block">القافلة المختارة</label>
               <div className="grid grid-cols-2 gap-2">
-                {KAFELA_IDS.map((id) => {
-                  const k = kafelas[id] || KAFELAS[id];
+                {Object.keys(kafelas).map((id) => {
+                  const k = kafelas[id];
                   const active = selectedKafela === id;
                   return (
                     <button
@@ -403,7 +442,7 @@ export function AdminPanel({
                   <p className="p-6 text-xs text-slate-400 text-center">لا توجد مشتريات مؤكدة بعد</p>
                 ) : (
                   purchases.map((p) => {
-                    const buyer = kafelas[p.kafelaId] || KAFELAS[p.kafelaId];
+                    const buyer = kafelas[p.kafelaId];
                     return (
                       <div key={p.id} className="p-4 flex items-center justify-between">
                         <div>
@@ -443,9 +482,52 @@ export function AdminPanel({
         {/* Leaders & PINs Tab */}
         {activeTab === 'leaders' && (
           <div className="space-y-4">
+            <form onSubmit={handleAddKafela} className="p-4 bg-white border border-slate-200 space-y-3">
+              <p className="text-sm font-bold text-slate-900">إضافة قافلة جديدة</p>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  value={newKafela.icon}
+                  onChange={(e) => setNewKafela((v) => ({ ...v, icon: e.target.value }))}
+                  className="w-14 bg-[#F8FAFC] px-2 py-2 text-center text-lg outline-none border border-slate-300 focus:border-[#9E1B1B]"
+                  aria-label="أيقونة القافلة"
+                />
+                <input
+                  type="text"
+                  value={newKafela.nameAr}
+                  onChange={(e) => setNewKafela((v) => ({ ...v, nameAr: e.target.value }))}
+                  className="flex-1 min-w-40 bg-[#F8FAFC] px-3 py-2 text-slate-900 text-sm outline-none border border-slate-300 focus:border-[#9E1B1B]"
+                  placeholder="اسم القافلة..."
+                  aria-label="اسم القافلة"
+                />
+                <input
+                  type="text"
+                  value={newKafela.pin}
+                  onChange={(e) => setNewKafela((v) => ({ ...v, pin: e.target.value }))}
+                  className="w-28 bg-[#F8FAFC] px-3 py-2 text-slate-900 text-sm outline-none border border-slate-300 focus:border-[#9E1B1B]"
+                  placeholder="كلمة المرور"
+                  aria-label="كلمة مرور القافلة"
+                  dir="ltr"
+                />
+                <input
+                  type="color"
+                  value={newKafela.color}
+                  onChange={(e) => setNewKafela((v) => ({ ...v, color: e.target.value }))}
+                  className="w-12 h-10 border border-slate-300 cursor-pointer"
+                  aria-label="لون القافلة"
+                />
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="px-5 py-2 text-sm font-bold bg-[#9E1B1B] hover:bg-[#7F1D1D] text-white cursor-pointer transition-colors disabled:opacity-50"
+                >
+                  إضافة
+                </button>
+              </div>
+            </form>
             <p className="text-xs text-slate-600">أدخل أسماء القيادة مفصولة بفاصلة، وحدد كلمة مرور دخول كل قافلة</p>
-            {KAFELA_IDS.map((id) => {
-              const k = kafelas[id] || KAFELAS[id];
+            {Object.keys(kafelas).map((id) => {
+              const k = kafelas[id];
               const currentLeaders = (kafelas[id]?.leaders || []).join('، ');
               const currentPin = kafelas[id]?.pin || DEFAULT_KAFELA_PINS[id];
               return (
@@ -459,9 +541,18 @@ export function AdminPanel({
                       <span className="text-xl">{k.icon}</span>
                       <span className="font-bold text-slate-900">{k.nameAr}</span>
                     </div>
-                    <span className="text-xs font-bold text-slate-500">
-                      كلمة المرور: <strong className="text-slate-800" dir="ltr">{currentPin}</strong>
-                    </span>
+                    <div className="flex items-center gap-3">
+                      <span className="text-xs font-bold text-slate-500">
+                        كلمة المرور: <strong className="text-slate-800" dir="ltr">{currentPin}</strong>
+                      </span>
+                      <button
+                        onClick={() => handleDeleteKafela(k)}
+                        disabled={loading}
+                        className="px-2.5 py-1 text-xs font-bold bg-red-50 text-red-800 border border-red-300 hover:bg-red-100 cursor-pointer disabled:opacity-50"
+                      >
+                        حذف
+                      </button>
+                    </div>
                   </div>
                   <div className="flex gap-2">
                     <input

@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { Kafela } from '@/lib/types';
-import { KAFELAS, KAFELA_IDS } from '@/lib/constants';
 import { subscribeKafelas, initializeData } from '@/lib/firestore';
 import { KafelaCard, Snowflake, Leaderboard } from '@/components/KafelaCard';
 
@@ -12,23 +11,16 @@ const SNOW_COUNT = 18;
 
 export default function HomePage() {
   const router = useRouter();
-  const [kafelas, setKafelas] = useState<Record<string, Kafela>>(
-    Object.fromEntries(KAFELA_IDS.map((id) => [id, { ...KAFELAS[id] }]))
-  );
+  const [kafelas, setKafelas] = useState<Record<string, Kafela>>({});
   const [showLeaderboard, setShowLeaderboard] = useState(false);
 
   useEffect(() => {
     initializeData().catch(console.error);
 
-    const unsub = subscribeKafelas((data) => {
-      setKafelas((prev) => ({ ...prev, ...data }));
-    });
-    return unsub;
+    return subscribeKafelas(setKafelas);
   }, []);
 
-  const sortedKafelas = KAFELA_IDS
-    .map((id) => kafelas[id])
-    .sort((a, b) => b.points - a.points);
+  const sortedKafelas = Object.values(kafelas).sort((a, b) => b.points - a.points);
 
   const ranks: Record<string, number> = {};
   sortedKafelas.forEach((k, i) => { ranks[k.id] = i + 1; });

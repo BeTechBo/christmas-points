@@ -5,7 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { QRCodeSVG } from 'qrcode.react';
 import { ShopItem, Kafela, Purchase, PurchaseRequest, KafelaId } from '@/lib/types';
 import { createPurchaseRequest, subscribePurchaseRequest } from '@/lib/firestore';
-import { KAFELA_IDS, KAFELAS, ONE_TIME_MESSAGES } from '@/lib/constants';
+import Image from 'next/image';
+import { ONE_TIME_MESSAGES, ONE_TIME_IMAGES } from '@/lib/constants';
 
 interface ShopProps {
   items: ShopItem[];
@@ -61,7 +62,7 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
 
     setCreating(item.id);
     try {
-      const target = targetId ? (allKafelas[targetId] || KAFELAS[targetId]) : undefined;
+      const target = targetId ? allKafelas[targetId] : undefined;
       const reqId = await createPurchaseRequest(kafela, item, target);
       setWildcardItem(null);
       setActiveRequestId(reqId);
@@ -81,7 +82,7 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
   };
 
   const categories = Array.from(new Set(items.map((i) => i.category)));
-  const otherKafelas = KAFELA_IDS.filter((id) => id !== kafela.id);
+  const otherKafelas = Object.keys(allKafelas).filter((id) => id !== kafela.id);
 
   const qrUrl =
     typeof window !== 'undefined' && activeRequestId
@@ -127,7 +128,7 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
 
               <div className="space-y-2 mb-5">
                 {otherKafelas.map((id) => {
-                  const target = allKafelas[id] || KAFELAS[id];
+                  const target = allKafelas[id];
                   const selected = targetKafelaId === id;
                   return (
                     <button
@@ -225,6 +226,9 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
                       {ONE_TIME_MESSAGES[activeRequest.itemId]}
                     </p>
                   )}
+                  {ONE_TIME_IMAGES[activeRequest.itemId] && (
+                    <Image src={ONE_TIME_IMAGES[activeRequest.itemId]} alt="" width={240} height={240} className="mx-auto mt-3" />
+                  )}
                 </div>
               )}
 
@@ -272,6 +276,9 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
               <p className="p-4 mb-4 bg-[#F2F6FA] border border-slate-300 text-base font-bold text-slate-900 whitespace-pre-line">
                 {ONE_TIME_MESSAGES[messageItemId]}
               </p>
+              {ONE_TIME_IMAGES[messageItemId] && (
+                <Image src={ONE_TIME_IMAGES[messageItemId]} alt="" width={240} height={240} className="mx-auto mb-4" />
+              )}
               <button
                 onClick={() => setMessageItemId(null)}
                 className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold cursor-pointer"

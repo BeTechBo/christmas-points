@@ -43,12 +43,15 @@ const settingsRef = doc(db, 'settings', 'app');
 
 // ─── Initialization & Shop Migration ──────────────────────────────
 export async function initializeData() {
-  // Init kafelas
-  for (const id of Object.keys(KAFELAS) as KafelaId[]) {
+  const settingsSnap = await getDoc(settingsRef);
+  const freshDb = !settingsSnap.exists();
+
+  // Init kafelas: seed defaults only on a fresh DB, so teams the admin removed stay removed.
+  for (const id of Object.keys(KAFELAS)) {
     const ref = doc(kafelasRef, id);
     const snap = await getDoc(ref);
     if (!snap.exists()) {
-      await setDoc(ref, { ...KAFELAS[id], points: 0, leaders: [], pin: DEFAULT_KAFELA_PINS[id] });
+      if (freshDb) await setDoc(ref, { ...KAFELAS[id], points: 0, leaders: [], pin: DEFAULT_KAFELA_PINS[id] });
     } else if (!snap.data().pin) {
       await updateDoc(ref, { pin: DEFAULT_KAFELA_PINS[id] });
     }
@@ -74,8 +77,7 @@ export async function initializeData() {
   }
 
   // Init settings
-  const settingsSnap = await getDoc(settingsRef);
-  if (!settingsSnap.exists()) {
+  if (freshDb) {
     await setDoc(settingsRef, {
       adminPassword: 'admin123',
       eventName: 'احتفال عيد الميلاد',
@@ -362,6 +364,28 @@ export async function addPoints(kafelaId: KafelaId, points: number, reason: stri
   await batch.commit();
 }
 
+export async function addKafela(data: { nameAr: string; icon: string; color: string; pin: string }) {
+  const ref = doc(kafelasRef);
+  // Reuse a default team's static fields (gradient etc.), then override the team-specific ones.
+  const kafela: Kafela = {
+    ...KAFELAS.faris,
+    ...data,
+    id: ref.id,
+    nameEn: data.nameAr,
+    textColor: data.color,
+    borderColor: data.color,
+    glowColor: `${data.color}14`,
+    description: '',
+    points: 0,
+    leaders: [],
+  };
+  await setDoc(ref, kafela);
+}
+
+export async function deleteKafela(kafelaId: KafelaId) {
+  await deleteDoc(doc(kafelasRef, kafelaId));
+}
+
 export async function setLeaders(kafelaId: KafelaId, leaders: string[]) {
   await updateDoc(doc(kafelasRef, kafelaId), { leaders });
 }
@@ -403,8 +427,6 @@ export async function verifyAdmin(password: string): Promise<boolean> {
 
 export async function resetAllPoints() {
   const batch = writeBatch(db);
-  for (const id of ['faris', 'babel', 'sheba', 'arabia']) {
-    batch.update(doc(kafelasRef, id), { points: 0 });
-  }
+  (await getDocs(kafelasRef)).forEach((d) => batch.update(d.ref, { points: 0 }));
   await batch.commit();
 }

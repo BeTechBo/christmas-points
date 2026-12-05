@@ -1,5 +1,6 @@
 import { KafelaId, Kafela, ShopItem } from './types';
 
+// Default teams, seeded only into a fresh database.
 export const KAFELAS: Record<KafelaId, Kafela> = {
   faris: {
     id: 'faris',
@@ -185,7 +186,6 @@ export const DEFAULT_KAFELA_PINS: Record<KafelaId, string> = {
   arabia: '4444',
 };
 
-export const KAFELA_IDS: KafelaId[] = ['faris', 'babel', 'sheba', 'arabia'];
 
 // One-time items: owned forever after first purchase; the text is revealed on purchase and re-viewable anytime.
 // Replace the placeholder texts with the real clues.
@@ -197,5 +197,10 @@ export const ONE_TIME_MESSAGES: Record<string, string> = {
   letter5: 'رسالة الحرف 5 — ضع النص هنا',
   letter6: 'رسالة الحرف 6 — ضع النص هنا',
   pad: 'رسالة اللوحة — ضع النص هنا',
-  qrcode: 'رسالة رمز QR — ضع النص هنا',
+  qrcode: 'امسح هذا الرمز',
+};
+
+// Images (files in /public) shown under a one-time item's message.
+export const ONE_TIME_IMAGES: Record<string, string> = {
+  qrcode: '/qrcode.png',
 };
