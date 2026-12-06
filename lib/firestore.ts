@@ -79,11 +79,14 @@ export async function initializeData() {
   // Init settings
   if (freshDb) {
     await setDoc(settingsRef, {
-      adminPassword: 'admin123',
+      adminPassword: 'Admin1234',
       eventName: 'احتفال عيد الميلاد',
       eventDate: '2026-12-25',
       shopEnabled: true,
     });
+  } else if (settingsSnap.data().adminPassword === 'admin123') {
+    // Existing DBs were seeded with the old default password.
+    await updateDoc(settingsRef, { adminPassword: 'Admin1234' });
   }
 }
 

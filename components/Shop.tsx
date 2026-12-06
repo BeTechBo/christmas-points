@@ -222,7 +222,7 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
                     </p>
                   )}
                   {ONE_TIME_MESSAGES[activeRequest.itemId] && (
-                    <p className="mt-3 p-4 bg-[#F2F6FA] border border-slate-300 text-base font-bold text-slate-900 whitespace-pre-line">
+                    <p dir="auto" className="mt-3 p-4 bg-[#F2F6FA] border border-slate-300 text-base font-bold text-slate-900 whitespace-pre-line">
                       {ONE_TIME_MESSAGES[activeRequest.itemId]}
                     </p>
                   )}
@@ -273,7 +273,7 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
               <h3 className="text-lg font-black text-slate-900 mb-3">
                 {items.find((i) => i.id === messageItemId)?.nameAr}
               </h3>
-              <p className="p-4 mb-4 bg-[#F2F6FA] border border-slate-300 text-base font-bold text-slate-900 whitespace-pre-line">
+              <p dir="auto" className="p-4 mb-4 bg-[#F2F6FA] border border-slate-300 text-base font-bold text-slate-900 whitespace-pre-line">
                 {ONE_TIME_MESSAGES[messageItemId]}
               </p>
               {ONE_TIME_IMAGES[messageItemId] && (
