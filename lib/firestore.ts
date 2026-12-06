@@ -16,6 +16,7 @@ import {
   writeBatch,
   runTransaction,
   where,
+  Transaction,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import {
@@ -27,7 +28,14 @@ import {
   PointsEvent,
   AppSettings,
 } from './types';
-import { KAFELAS, SHOP_ITEMS, DEFAULT_KAFELA_PINS, ONE_TIME_MESSAGES } from './constants';
+import {
+  KAFELAS,
+  SHOP_ITEMS,
+  DEFAULT_KAFELA_PINS,
+  ONE_TIME_MESSAGES,
+  PURCHASE_SEQUENCE,
+  APPROVAL_ITEM_ID,
+} from './constants';
 
 const ALREADY_OWNED = 'هذا العنصر مملوك لقافلتك بالفعل';
 // One-time purchases use a fixed doc id so the approval transaction can detect a duplicate.
@@ -234,65 +242,13 @@ export async function approvePurchaseRequest(
       };
     }
 
-    const buyerRef = doc(kafelasRef, reqData.kafelaId);
-    const buyerSnap = await tx.get(buyerRef);
-    if (!buyerSnap.exists()) {
-      return { ok: false, message: 'القافلة غير موجودة' };
-    }
-
-    const buyerPoints = (buyerSnap.data() as Kafela).points || 0;
-    if (buyerPoints < reqData.pointsCost) {
-      return { ok: false, message: 'نقاط القافلة لم تعد كافية' };
-    }
-
-    const oneTime = reqData.itemId in ONE_TIME_MESSAGES;
-    const purchaseDoc = oneTime
-      ? doc(purchasesRef, oneTimePurchaseId(reqData.kafelaId, reqData.itemId))
-      : doc(purchasesRef);
-    if (oneTime && (await tx.get(purchaseDoc)).exists()) {
-      return { ok: false, message: ALREADY_OWNED };
-    }
-
-    // Read target kafela before writes if wildcard
-    let targetRef = null;
-    let targetNewPoints = 0;
-    if (reqData.targetKafelaId) {
-      targetRef = doc(kafelasRef, reqData.targetKafelaId);
-      const targetSnap = await tx.get(targetRef);
-      if (targetSnap.exists()) {
-        const currentTargetPts = (targetSnap.data() as Kafela).points || 0;
-        const deduction = reqData.wildcardDeduction ?? 50;
-        targetNewPoints = Math.max(0, currentTargetPts - deduction);
-      } else {
-        targetRef = null;
-      }
-    }
-
-    // Perform writes
-    tx.update(buyerRef, { points: buyerPoints - reqData.pointsCost });
-
-    if (targetRef) {
-      tx.update(targetRef, { points: targetNewPoints });
-    }
+    const error = await purchaseInTx(tx, reqData);
+    if (error) return { ok: false, message: error };
 
     tx.update(reqRef, {
       status: 'approved',
       resolvedAt: serverTimestamp(),
     });
-
-    const purchasePayload: Record<string, unknown> = {
-      kafelaId: reqData.kafelaId,
-      itemId: reqData.itemId,
-      itemName: reqData.itemName,
-      pointsCost: reqData.pointsCost,
-      timestamp: serverTimestamp(),
-    };
-    if (reqData.targetKafelaId) {
-      purchasePayload.targetKafelaId = reqData.targetKafelaId;
-      purchasePayload.targetKafelaName = reqData.targetKafelaName;
-      purchasePayload.wildcardDeduction = reqData.wildcardDeduction ?? 50;
-    }
-    tx.set(purchaseDoc, purchasePayload);
 
     return {
       ok: true,
@@ -300,6 +256,98 @@ export async function approvePurchaseRequest(
       request: { ...reqData, id: reqSnap.id, status: 'approved' },
     };
   });
+}
+
+// Buy any item except the hint immediately, without admin approval.
+export async function buyItem(
+  kafela: Kafela,
+  item: ShopItem,
+  targetKafela?: Kafela
+): Promise<{ ok: boolean; message: string }> {
+  if (item.id === APPROVAL_ITEM_ID) {
+    return { ok: false, message: 'التلميح يحتاج موافقة المشرف' };
+  }
+  if (item.isWildcard && !targetKafela) {
+    return { ok: false, message: 'اختر القافلة المستهدفة' };
+  }
+  return await runTransaction(db, async (tx) => {
+    const error = await purchaseInTx(tx, {
+      kafelaId: kafela.id,
+      itemId: item.id,
+      itemName: item.nameAr,
+      pointsCost: item.pointsCost,
+      ...(item.isWildcard && targetKafela
+        ? {
+            targetKafelaId: targetKafela.id,
+            targetKafelaName: targetKafela.nameAr,
+            wildcardDeduction: item.wildcardDeduction ?? 50,
+          }
+        : {}),
+    });
+    return error ? { ok: false, message: error } : { ok: true, message: 'تم الشراء وخصم النقاط بنجاح' };
+  });
+}
+
+type PurchaseInput = Pick<
+  PurchaseRequest,
+  'kafelaId' | 'itemId' | 'itemName' | 'pointsCost' | 'targetKafelaId' | 'targetKafelaName' | 'wildcardDeduction'
+>;
+
+// Checks points, ownership and the sequence, then deducts points and records the purchase.
+// Returns an error message, or null on success. Shared by direct buys and approved requests.
+async function purchaseInTx(tx: Transaction, p: PurchaseInput): Promise<string | null> {
+  const buyerRef = doc(kafelasRef, p.kafelaId);
+  const buyerSnap = await tx.get(buyerRef);
+  if (!buyerSnap.exists()) return 'القافلة غير موجودة';
+
+  const buyerPoints = (buyerSnap.data() as Kafela).points || 0;
+  if (buyerPoints < p.pointsCost) return 'نقاط القافلة غير كافية';
+
+  const oneTime = p.itemId in ONE_TIME_MESSAGES;
+  const purchaseDoc = oneTime ? doc(purchasesRef, oneTimePurchaseId(p.kafelaId, p.itemId)) : doc(purchasesRef);
+  if (oneTime && (await tx.get(purchaseDoc)).exists()) return ALREADY_OWNED;
+
+  const step = PURCHASE_SEQUENCE.indexOf(p.itemId);
+  if (step > 0) {
+    const prevId = PURCHASE_SEQUENCE[step - 1];
+    if (!(await tx.get(doc(purchasesRef, oneTimePurchaseId(p.kafelaId, prevId)))).exists()) {
+      const prevName = SHOP_ITEMS.find((i) => i.id === prevId)?.nameAr ?? prevId;
+      return `يجب شراء ${prevName} أولاً`;
+    }
+  }
+
+  // Read target kafela before writes if wildcard
+  let targetRef = null;
+  let targetNewPoints = 0;
+  if (p.targetKafelaId) {
+    targetRef = doc(kafelasRef, p.targetKafelaId);
+    const targetSnap = await tx.get(targetRef);
+    if (targetSnap.exists()) {
+      const currentTargetPts = (targetSnap.data() as Kafela).points || 0;
+      targetNewPoints = Math.max(0, currentTargetPts - (p.wildcardDeduction ?? 50));
+    } else {
+      targetRef = null;
+    }
+  }
+
+  // Perform writes
+  tx.update(buyerRef, { points: buyerPoints - p.pointsCost });
+  if (targetRef) tx.update(targetRef, { points: targetNewPoints });
+
+  const purchasePayload: Record<string, unknown> = {
+    kafelaId: p.kafelaId,
+    itemId: p.itemId,
+    itemName: p.itemName,
+    pointsCost: p.pointsCost,
+    timestamp: serverTimestamp(),
+  };
+  if (p.targetKafelaId) {
+    purchasePayload.targetKafelaId = p.targetKafelaId;
+    purchasePayload.targetKafelaName = p.targetKafelaName;
+    purchasePayload.wildcardDeduction = p.wildcardDeduction ?? 50;
+  }
+  tx.set(purchaseDoc, purchasePayload);
+  return null;
 }
 
 export async function rejectPurchaseRequest(requestId: string) {

@@ -4,9 +4,9 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { QRCodeSVG } from 'qrcode.react';
 import { ShopItem, Kafela, Purchase, PurchaseRequest, KafelaId } from '@/lib/types';
-import { createPurchaseRequest, subscribePurchaseRequest } from '@/lib/firestore';
+import { buyItem, createPurchaseRequest, subscribePurchaseRequest } from '@/lib/firestore';
 import Image from 'next/image';
-import { ONE_TIME_MESSAGES, ONE_TIME_IMAGES } from '@/lib/constants';
+import { ONE_TIME_MESSAGES, ONE_TIME_IMAGES, PURCHASE_SEQUENCE, APPROVAL_ITEM_ID } from '@/lib/constants';
 
 interface ShopProps {
   items: ShopItem[];
@@ -63,9 +63,18 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
     setCreating(item.id);
     try {
       const target = targetId ? allKafelas[targetId] : undefined;
-      const reqId = await createPurchaseRequest(kafela, item, target);
+      if (item.id === APPROVAL_ITEM_ID) {
+        setActiveRequestId(await createPurchaseRequest(kafela, item, target));
+        return;
+      }
+      const res = await buyItem(kafela, item, target);
       setWildcardItem(null);
-      setActiveRequestId(reqId);
+      if (res.ok && item.id in ONE_TIME_MESSAGES) {
+        setMessageItemId(item.id);
+      } else {
+        setMessage({ text: res.message, type: res.ok ? 'success' : 'error' });
+        setTimeout(() => setMessage(null), 3000);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'حدث خطأ، حاول مجدداً';
       setMessage({ text: msg, type: 'error' });
@@ -158,7 +167,7 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
                   disabled={!targetKafelaId || creating === wildcardItem.id}
                   className="py-2.5 bg-[#9E1B1B] hover:bg-[#7F1D1D] text-white text-sm font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  {creating ? '...' : 'إنشاء رمز QR'}
+                  {creating ? '...' : 'تأكيد الشراء'}
                 </button>
                 <button
                   onClick={() => setWildcardItem(null)}
@@ -337,7 +346,9 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
                   .filter((i) => i.category === cat && i.available)
                   .map((item) => {
                     const owned = ownedIds.has(item.id) && item.id in ONE_TIME_MESSAGES;
-                    const canAfford = owned || kafela.points >= item.pointsCost;
+                    const step = PURCHASE_SEQUENCE.indexOf(item.id);
+                    const locked = !owned && step > 0 && !ownedIds.has(PURCHASE_SEQUENCE[step - 1]);
+                    const canAfford = owned || (!locked && kafela.points >= item.pointsCost);
                     return (
                       <div
                         key={item.id}
@@ -367,7 +378,17 @@ export function Shop({ items, kafela, allKafelas, purchases }: ShopProps) {
                             className="px-4 py-1.5 text-xs font-bold text-white cursor-pointer disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed transition-colors"
                             style={canAfford ? { backgroundColor: kafela.color } : undefined}
                           >
-                            {creating === item.id ? '...' : owned ? '🔓 عرض الرسالة' : canAfford ? 'شراء (QR)' : 'غير كافٍ'}
+                            {creating === item.id
+                              ? '...'
+                              : owned
+                                ? '🔓 عرض الرسالة'
+                                : locked
+                                  ? '🔒 اشترِ السابق أولاً'
+                                  : !canAfford
+                                    ? 'غير كافٍ'
+                                    : item.id === APPROVAL_ITEM_ID
+                                      ? 'شراء (QR)'
+                                      : 'شراء'}
                           </button>
                         </div>
                       </div>

@@ -1,0 +1,45 @@
+rules_version = '2';
+
+// shortcut: the app has no sign-in, so every collection stays open to the browser
+// (the admin panel writes from the client). These rules only enforce the purchase
+// order; add Firebase Auth if teams must also be kept from editing points directly.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /kafelas/{id} { allow read, write: if true; }
+    match /shop/{id} { allow read, write: if true; }
+    match /purchaseRequests/{id} { allow read, write: if true; }
+    match /pointsEvents/{id} { allow read, write: if true; }
+    match /settings/{id} { allow read, write: if true; }
+
+    match /purchases/{purchaseId} {
+      allow read, delete: if true;
+      allow update: if false;
+      allow create: if inOrder(purchaseId, request.resource.data);
+    }
+
+    // Each item in the sequence needs the one before it. Mirrors PURCHASE_SEQUENCE in lib/constants.ts.
+    function prevItem() {
+      return {
+        'letter2': 'letter1',
+        'letter3': 'letter2',
+        'letter4': 'letter3',
+        'letter5': 'letter4',
+        'letter6': 'letter5',
+        'pad': 'letter6',
+        'qrcode': 'pad'
+      };
+    }
+
+    function inOrder(purchaseId, data) {
+      return !(data.itemId in ['letter1', 'letter2', 'letter3', 'letter4', 'letter5', 'letter6', 'pad', 'qrcode'])
+        || (
+          // one fixed doc per team+item, so it can't be bought twice
+          purchaseId == data.kafelaId + '_' + data.itemId
+          && (
+            data.itemId == 'letter1'
+            || exists(/databases/$(database)/documents/purchases/$(data.kafelaId + '_' + prevItem()[data.itemId]))
+          )
+        );
+    }
+  }
+}

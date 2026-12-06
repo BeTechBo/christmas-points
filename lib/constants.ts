@@ -200,6 +200,12 @@ export const ONE_TIME_MESSAGES: Record<string, string> = {
   qrcode: 'امسح هذا الرمز',
 };
 
+// These must be bought in this exact order; firestore.rules mirrors this list.
+export const PURCHASE_SEQUENCE = ['letter1', 'letter2', 'letter3', 'letter4', 'letter5', 'letter6', 'pad', 'qrcode'];
+
+// The only item that still needs admin approval (QR scan) before it counts.
+export const APPROVAL_ITEM_ID = 'hint';
+
 // Images (files in /public) shown under a one-time item's message.
 export const ONE_TIME_IMAGES: Record<string, string> = {
   qrcode: '/qrcode.png',
